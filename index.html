@@ -376,6 +376,10 @@
     #rune { color:#87efd4 }
     #dodge { min-width: 68px; color:#9affdf; border-color:#539c8e }
     @media(max-width:1200px) { #hint { display:none } }
+    .inArena #msg { top: 8px; bottom:auto; max-width:36vw; font-size:13px; padding:6px }
+    @media(max-width:660px) { .inArena #msg { top:105px; max-width:82vw; width:fit-content } }
+    #boss { width:100%; height:12px; accent-color:#f3794c; display:block }
+    #loot { color:#83edd0; margin-bottom:5px }
   </style>
   <section id="menu">
     <small>✦ &nbsp; CAPÍTULO I &nbsp; / &nbsp; VIGÍLIA</small>
@@ -397,7 +401,7 @@
     </article>
     <article id="quest">
       <small id="chapter">◆ A ÚLTIMA BADALADA</small>
-      <div id="goal"></div><div id="rune"></div>
+      <progress id="boss" aria-label="Vida do Guardião" hidden max="6000"></progress><div id="goal"></div><div id="rune"></div>
     </article>
     <div id="hint">
       WASD · Espaço ataca · Shift esquiva · E interage · Q cura · R gira · I mochila
@@ -423,6 +427,7 @@
   <dialog id="bag">
     <button id="close">Voltar</button><small>FERRANTE</small>
     <h2>Mochila</h2>
+    <div id="loot"></div>
     <div id="power"></div>
     <div id="items"></div>
     <button id="buy">Comprar poção · 30 moedas</button>
@@ -471,5 +476,5 @@
     </p>
   </dialog>
   <script src="vendor/three.min.js"></script>
-  <script src="game.js?v=4"></script>
+  <script src="game.js?v=5"></script>
 </html>
