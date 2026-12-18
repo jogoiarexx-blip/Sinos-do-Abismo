@@ -602,6 +602,12 @@ const hero = actor(),
   fresh = () => ({
     kills: 0,
     guardians: 0,
+    pending: null,
+    extractedAt: 0,
+    fragments: 0,
+    memory: false,
+    contract: false,
+    tempered: false,
     rescued: false,
     rune: "",
     win: false,
@@ -621,21 +627,57 @@ let save = fresh(),
   cool = 0,
   timer = 0,
   hold = false;
+let lastSaved = null;
 try {
-  const previous = localStorage.getItem(key);
+  const previous = lastSaved = localStorage.getItem(key);
   const data = JSON.parse(previous);
   save = { ...fresh(), ...data };
   if (data && data.rescued === undefined && !localStorage.getItem(key + ".cp03"))
     localStorage.setItem(key + ".cp03", previous);
 } catch {}
 if (save.win) save.rescued = true;
+// Uma escrita por operação. O saldo e o recibo sempre pertencem ao mesmo save.
+function writeState(next) {
+  if (localStorage.getItem(key) !== lastSaved) throw new Error("stale");
+  const raw = JSON.stringify(next);
+  localStorage.setItem(key,raw);
+  lastSaved = raw;
+}
 function persist() {
   try {
-    localStorage.setItem(key, JSON.stringify(save));
-  } catch {
-    say("Não foi possível salvar neste navegador.");
+    writeState(save);
+  } catch (error) {
+    say(error.message === "stale" ? "Outra aba alterou a partida. Recarregue a página." :
+      "Não foi possível salvar neste navegador.");
   }
 }
+function commitProgress(patch, after) {
+  const next = { ...save, ...patch };
+  const attempt = () => {
+    try {
+      writeState(next);
+    } catch (error) {
+      const stale = error.message === "stale";
+      clear();
+      $("saveReason").textContent = stale
+        ? "Outra aba alterou esta partida. Reabra a gravação para preservar o progresso mais recente."
+        : "A operação ainda não foi gravada. Verifique o espaço disponível e tente novamente.";
+      $("retryWrite").hidden = stale;
+      $("retryWrite").onclick = attempt;
+      if (!$("saveIssue").open) $("saveIssue").showModal();
+      return;
+    }
+    $("retryWrite").onclick = null;
+    if ($("saveIssue").open) $("saveIssue").close();
+    save = next;
+    after();
+  };
+  attempt();
+}
+$("saveIssue").oncancel = event => event.preventDefault();
+$("reloadSave").onclick = () => {
+  if (confirm("Descartar a operação não gravada e recarregar a partida?")) location.reload();
+};
 // CP04A • O nome que a maré levou. Objetos móveis fora dos lotes estáticos.
 const cage = group(20, 0, -2.7), smith = group(), tide = group(26.5, 0, 0);
 for (const y of [0.1, 2.45]) part(cage, dark, 0, y, 0, 2, 0.16, 2);
@@ -664,7 +706,7 @@ let viewTime = 0, dash = 0, recovery = 0, dx = 0, dz = 0;
 let hits = 0, victim = null, runeWait = 0;
 function updateStory() {
   cage.visible = !save.rescued;
-  if (save.rescued) smith.position.set(-1, 0, -3);
+  if (save.rescued) smith.position.set(1.25, 0, -3);
   else smith.position.set(20, 0.2, -2.7);
   tide.position.y = save.win ? -0.97 : 0.69;
 }
@@ -679,13 +721,80 @@ function chooseRune(name) {
 $("impact").onclick = () => chooseRune("Impacto");
 $("restore").onclick = () => chooseRune("Recuperação");
 $("later").onclick = () => $("forge").close();
+function shouldVisitSmith() {
+  return (save.memory && !save.contract) ||
+    (!save.tempered && save.fragments>0 && coins()>=100);
+}
+function smithPanel() {
+  $("engraving").textContent = save.contract ? "Iara pendura o segundo avental. “Eu conheço esse ritmo.”" :
+    save.memory ? "“De onde você conhece as batidas do meu pai?”" :
+    save.win ? "A placa está vazia. “De quem é o outro avental?”" :
+    "“Nilo gravou estas runas. Escolha uma para sua arma.”";
+  $("smithWork").hidden = !save.guardians;
+  $("resources").textContent = coins()+" moedas · "+save.fragments+(save.fragments===1?" fragmento":" fragmentos")+" · Bronze × "+save.guardians;
+  $("bladeName").textContent = equipment(3)[0];
+  $("upgradeHint").textContent = save.tempered ? "46 ATQ · Marca do martelo gravada. Grau máximo desta etapa." :
+    !save.fragments ? "Vença o Guardião e extraia um fragmento no altar central." :
+    coins()<100 ? "Faltam "+(100-coins())+" moedas. Outra vitória rende 300." :
+    "44 → 46 ATQ · Sucesso garantido (100%). A arma atual continua equipada.";
+  $("temper").hidden = save.tempered;
+  $("temper").disabled = !canTemper();
+  $("contractHint").textContent = save.contract ? "Contrato concluído · 150 moedas recebidas." :
+    save.memory ? "Memória 1/6 · Devolva a Iara a lembrança de Nilo." :
+    "Procure a passagem atrás da âncora caída. Escolha a galeria no altar da Eclusa.";
+  $("deliver").hidden = !save.memory || save.contract;
+}
 function workshop() {
   clear();
-  $("engraving").textContent = save.win
-    ? "A placa está vazia. “De quem é o outro avental?”"
-    : "“Nilo gravou estas runas. Escolha uma para sua arma.”";
+  smithPanel();
   $("forge").showModal();
+  $("forge").scrollTop=0;
 }
+function canTemper() {
+  return save.guardians>0 && save.fallen.length===5 && !save.tempered &&
+    save.fragments>0 && coins()>=100;
+}
+$("temper").onclick = () => {
+  if (!$("forge").open || !canTemper()) return;
+  if (!confirm("Reforçar a Lâmina da Eclusa de 44 para 46 ATQ? Custo de 100 moedas e 1 fragmento. Sucesso garantido.")) return;
+  commitProgress({tempered:true,spent:save.spent+100,fragments:save.fragments-1},()=>{
+    equipVisual();
+    smithPanel();
+    ui();
+    hammerNotes();
+  });
+};
+$("deliver").onclick = () => {
+  if (!$("forge").open || !save.memory || save.contract) return;
+  commitProgress({contract:true},()=>{
+    smithPanel();
+    ui();
+    hammerNotes();
+  });
+};
+// Um único contexto de áudio sob demanda. As batidas são sintetizadas localmente.
+let chime;
+function hammerNotes() {
+  if (!window.AudioContext) return;
+  try {
+    chime ??= new AudioContext();
+    chime.resume().catch(()=>{});
+    for (const [delay,volume] of [[0,.065],[.23,.065],[.64,.12]]) {
+      const t=chime.currentTime+delay;
+      for (const ratio of [1,2.71,4.16]) {
+        const tone=chime.createOscillator(), gain=chime.createGain();
+        tone.frequency.value=528*ratio;
+        gain.gain.setValueAtTime(volume/ratio,t);
+        gain.gain.exponentialRampToValueAtTime(.0001,t+.85/ratio);
+        tone.connect(gain).connect(chime.destination);
+        tone.start(t);
+        tone.stop(t+.9);
+      }
+    }
+  } catch { $("listen").textContent="Duas batidas leves, uma forte"; }
+}
+$("listen").onclick=hammerNotes;
+$("continueEcho").onclick=()=>$("echo").close();
 function runeHit(m) {
   if (victim !== m) {
     victim = m;
@@ -791,6 +900,10 @@ const gear = [
   ["Couraça do capitão", "armor", 6],
   ["Peitoral da Âncora", "armor", 8],
 ];
+function equipment(id) {
+  if (id===3 && save.tempered) return ["Lâmina da Eclusa +1","weapon",Math.round(gear[3][2]*1.04)];
+  return gear[id];
+}
 const encounters = [
   [31, -1, "Cão de lodo", 80, 5],
   [34, 2, "Cão de lodo", 90, null],
@@ -806,6 +919,7 @@ const xp = () =>
 const level = () =>
   1 + Number(xp() >= 130) + Number(xp() >= 250) + Number(xp() >= 430);
 const coins = () =>
+  Number(save.contract)*150 +
   save.guardians * 300 +
   save.duoKills * 25 +
   save.kills * 25 +
@@ -844,17 +958,31 @@ heroRing.material = new T.MeshBasicMaterial({ color:0xffce69,transparent:true,op
 const steel = blade.material;
 const emerald = new T.MeshBasicMaterial({ color: 0x85ffdc });
 const violet = new T.MeshBasicMaterial({ color: 0xd6a4ff });
+const mark=group(0,0,0,hero.arm);
+part(mark,fire,0,.081,.66,.08,.038,.32);
+part(mark,fire,0,.084,.84,.26,.039,.095);
+assemble(mark,"hammerMark");
+mark.visible=false;
+const forgedMetal=new T.MeshBasicMaterial({color:0xffeb97});
 function equipVisual() {
-  blade.material = [steel, mats[fire], emerald, violet][save.weapon];
+  mark.visible=save.tempered && save.weapon===3;
+  arc.material.color.set(mark.visible ? 0xffbc36 : 0xffdf9b);
+  blade.material = mark.visible ? forgedMetal : [steel, mats[fire], emerald, violet][save.weapon];
   blade.scale.z = 0.98 + save.weapon * 0.18;
   plate.visible = save.armor !== 0;
   plate.material = save.armor === 7 ? violet : save.armor === 5 ? emerald : mats[gold];
 }
 function showGear() {
-  $("loot").textContent = save.guardians ? "Bronze × " + save.guardians + " · Molde da Eclusa" : "";
+  $("loot").textContent = save.guardians ?
+    "Bronze × "+save.guardians+" · Molde da Eclusa · Fragmentos × "+save.fragments+
+    (save.pending?" · 1 em risco":"") : "";
+  $("archive").hidden=!save.guardians;
+  $("archive").textContent=save.memory ?
+    "Memórias 1/6 · O segundo avental — "+(save.contract?"Entregue a Iara":"Leve a gravação a Iara") :
+    "Memórias 0/6 · O segundo avental — Investigue a galeria no altar da Eclusa.";
   $("power").textContent =
     "Ataque " +
-    gear[save.weapon][2] +
+    equipment(save.weapon)[2] +
     " · Defesa " +
     gear[save.armor || 4][2] +
     " · " +
@@ -862,7 +990,7 @@ function showGear() {
     " moedas";
   $("items").replaceChildren();
   for (let id of owned().sort((a, b) => a - b)) {
-    const [name, slot, value] = gear[id],
+    const [name, slot, value] = equipment(id),
       btn = document.createElement("button");
     btn.disabled = (save[slot] || (slot === "armor" ? 4 : 0)) === id;
     btn.textContent =
@@ -964,9 +1092,19 @@ function ui() {
   $("action").textContent = !save.rescued ? "Soltar Iara" : !save.rune || save.win ? "Runas" : "Sino";
   $("rune").textContent = save.rune ? "◇ " + save.rune : "";
   if (save.win && !save.rune) $("goal").textContent = "Visite Iara na praça para obter sua runa";
+  if (save.guardians && save.rune && !fight.active && !duo.active) {
+    $("chapter").textContent="Várzea · Risco 0";
+    $("goal").textContent=shouldVisitSmith() ? "Vá à oficina de Iara" :
+      !save.memory ? "Investigue a galeria após o Guardião" :
+      !save.tempered ? "Vença o Guardião e extraia no altar" : "Várzea concluída · Repetir no sino";
+  }
+  $("pending").hidden=true;
   $("bossPanel").hidden = $("boss").hidden = true;
   gate.visible = gateReady();
-  if (fight.active) { fight.signature=null; bossHud(); }
+  if (fight.state==="gallery" && fight.active) galleryHud();
+  else if (fight.active) { fight.signature=null; bossHud(); }
+  bench.visible=save.rescued && !duo.active && !fight.active;
+  apron.visible=save.contract;
   $("reset").hidden = !(save.kills || save.win || save.duoKills);
 }
 function start(reset) {
@@ -994,9 +1132,10 @@ function start(reset) {
   running = true;
   $("menu").hidden = true;
   $("hud").hidden = false;
+  if (save.pending && !duo.active) return resumeAltar();
   ui();
   say(
-    save.win && !save.rune ? "Iara espera por você ao lado do sino" : save.win
+    (save.win && !save.rune) || shouldVisitSmith() ? "Iara espera por você ao lado do sino" : save.win
       ? save.fallen.length === 5
         ? "Atalho para o Guardião junto ao sino"
         : "Cruze as duas pontes até a Várzea"
@@ -1023,7 +1162,8 @@ $("home").onclick = () => {
   }
   clear();
   if (fight.active) {
-    if (fight.state !== "won" && !confirm("Abandonar a luta e reiniciar o Guardião?")) return;
+    if (save.pending) return abandonRun();
+    if (!confirm("Abandonar a luta e reiniciar o Guardião?")) return;
     exitChamber("");
   }
   running = false;
@@ -1038,6 +1178,13 @@ function heal() {
     return;
   }
   if (save.potions && hero.hp < 100) {
+    if (save.pending) {
+      const hp=Math.min(100,hero.hp+45);
+      return commitProgress({pending:{...save.pending,hp},potions:save.potions-1},()=>{
+        hero.hp=hp;
+        ui();
+      });
+    }
     hero.hp = Math.min(100, hero.hp + 45);
     save.potions--;
     persist();
@@ -1053,7 +1200,7 @@ function ring() {
   if (fight.active) return chamberAction();
   if (byGate() && !nearWorkshop() && save.rune) {
     clear();
-    if (confirm("Enfrentar o Guardião? Equipe a Lâmina da Eclusa na mochila e leve poções.")) enterChamber();
+    if (confirm("Risco 1 · Enfrentar o Guardião? Extraia 1 fragmento no altar após vencer. Equipe a Lâmina da Eclusa e leve poções.")) enterChamber();
     return;
   }
   if (save.kills !== 3 || viewTime) return;
@@ -1074,7 +1221,7 @@ function ring() {
   if (hero.p.distanceTo(bell.position) > 3.4)
     return say("Chegue mais perto do sino");
   clear();
-  if (!confirm("A maré vai baixar e o nome de Nilo será apagado da oficina. Tocar o sino?")) return;
+  if (!confirm("A maré vai baixar e o nome de Nilo será apagado da oficina. Você poderá extrair 1 fragmento após o Guardião. Tocar o sino?")) return;
   save.win = true;
   viewTime = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 3;
   if (!viewTime) updateStory();
@@ -1088,7 +1235,7 @@ $("heal").onclick = heal;
 $("use").onclick = ring;
 $("rotate").onclick = () => (angle += Math.PI / 2);
 onkeydown = (e) => {
-  if (!running || e.repeat || $("room").open || $("forge").open || viewTime) return;
+  if (!running || e.repeat || viewTime || document.querySelector("dialog[open]:not(#bag)")) return;
   if (duo.active && e.code === "KeyI") return;
   if (e.code === "Space") e.preventDefault();
   if (e.code === "KeyI") {
@@ -1145,6 +1292,7 @@ renderer.domElement.onpointerdown = (e) => {
   }
 };
 function valid(x, z) {
+  if (fight.active && fight.state==="gallery") return Math.abs(x-galleryX)<9.35 && Math.abs(z)<2.58;
   if (fight.active) return Math.hypot(x-centerX,z)<7.5 && !pillarAt(x,z);
   return (
     x > -8.5 &&
@@ -1152,6 +1300,7 @@ function valid(x, z) {
     Math.abs(z) < ((x > 6 && x < 15) || (x > 23 && x < 30) ? 1.75 : 5.2) &&
     Math.hypot(x + 3, z) > 1.95 &&
     (duo.active || (Math.hypot(x - smith.position.x, z - smith.position.z) > (save.rescued ? 0.7 : 1.25))) &&
+    (!bench.visible || Math.abs(x-bench.position.x)>1.36 || Math.abs(z-bench.position.z)>.62) &&
     !torches.some(
       (a) => Math.abs(x - a) < 0.78 && Math.abs(Math.abs(z) - 4) < 0.78,
     )
@@ -1187,7 +1336,7 @@ function tick(dt, t) {
     const access = byGate() && !atSmith && save.rune;
     const hidden = save.kills < 3 || (save.win && !atSmith && !access);
     if ($("use").hidden !== hidden) $("use").hidden = hidden;
-    const action = access ? "Guardião" : !save.rescued ? "Soltar Iara" : atSmith || !save.rune ? "Runas" : "Sino";
+    const action = access ? "Guardião" : !save.rescued ? "Soltar Iara" : atSmith && save.guardians ? "Oficina" : atSmith || !save.rune ? "Runas" : "Sino";
     if ($("action").textContent !== action) $("action").textContent = action;
   }
   recovery = Math.max(0, recovery - dt);
@@ -1220,7 +1369,7 @@ function tick(dt, t) {
       const previousHealth=m.hp;
       const rear = m === guardian && fight.exposed > 0 &&
         (p.x-m.p.x)*Math.sin(m.root.rotation.y)+(p.z-m.p.z)*Math.cos(m.root.rotation.y)<0;
-      m.hp -= Math.floor((gear[save.weapon][2] + (level() - 1) * 2) * (rear ? 1.25 : 1));
+      m.hp -= Math.floor((equipment(save.weapon)[2] + (level() - 1) * 2) * (rear ? 1.25 : 1));
       runeHit(m);
       showDamage(m,previousHealth-m.hp);
       if (m.bar)
@@ -1278,8 +1427,8 @@ function tick(dt, t) {
   }
   let dest = save.rescued && !save.rune ? smith.position :
     mobs.find((m) => m.hp > 0)?.p || (save.rescued ? bell.position : cage.position);
-  if (gateReady() && save.rune) dest = p.x < 10 ? bell.position : gate.position;
-  arrow.visible = save.fallen.length < 5 || !save.rune || (gateReady() && !save.guardians);
+  if (gateReady() && save.rune) dest = shouldVisitSmith() ? smith.position : p.x < 10 ? bell.position : gate.position;
+  arrow.visible = save.fallen.length < 5 || !save.rune || (gateReady() && (!save.guardians || shouldVisitSmith()));
   arrow.position.copy(dest);
   arrow.position.y =
     (dest===bell.position ? 5.3 : 3.6) + Math.sin(t * 3) * 0.13;
@@ -1365,7 +1514,89 @@ for(const g of valves) assemble(g,"valve");
 assemble(altar,"beacon");
 assemble(chamber,"floor");
 assemble(guardian.arm,"anchor");
+// A âncora caída usa a geometria e os materiais já carregados do Guardião.
+const fallenAnchor=guardian.arm.clone();
+fallenAnchor.position.set(-1.85,.22,-1.18);
+fallenAnchor.rotation.set(0,2.02,0);
+fallenAnchor.scale.setScalar(1.52);
+altar.add(fallenAnchor);
 assemble(guardian.body,"crown");
+// CP04C · Galeria do Bronze. Reutiliza pedra, água, sombras e emissores da Eclusa.
+const galleryX=106, gallery=group(galleryX,0,0);
+gallery.visible=false;
+sea(gallery,0,-1.35,84,84);
+paving(gallery,0,0,20,6);
+const masonry=group(0,0,0,gallery);
+part(masonry,stone,0,-.69,0,20,1.34,6);
+for (const side of [-1,1]) {
+  const z=side*3;
+  part(masonry,gold,0,.018,z*.92,19.9,.042,.07);
+  for(let i=-9;i<=9;i+=2) {
+    part(masonry,dark,i,.06,z,1.94,.3,.35);
+    part(masonry,edge,i,.22,z,1.86,.08,.31);
+    if (Math.abs(i)===3) continue;
+    const h=side<0 ? 2.65 : .65;
+    pillar(masonry,i,z,h);
+    part(masonry,gold,i,h+.05,z,.42,.13,.42,round);
+    part(masonry,side<0?seaGreen:fire,i,h+.38,z,.15,.38,.15,gem);
+    glow(galleryX+i,h+.42,z,2,side<0?0x35f9cb:0xff892b,.65);
+  }
+}
+for(const x of [-8,0,8]) {
+  part(masonry,gold,x,.016,0,1.57,1,1.57,halo);
+  for(let i=0;i<12;i++) {
+    const a=i*Math.PI/6;
+    part(masonry,fire,x+1.74*Math.cos(a),.025,1.74*Math.sin(a),.1,.03,.1).rotation.y=.7;
+  }
+}
+for (const x of [-8,8]) {
+  part(masonry,dark,x,.2,0,.96,.4,.96,round);
+  part(masonry,gold,x,.43,0,.87,.08,.87,round);
+  part(masonry,stone,x,.54,0,.73,.18,.73,round);
+  part(masonry,x<0?seaGreen:fire,x,.65,0,.63,1,.63,halo);
+  glow(galleryX+x,1.48,0,3.5,x<0?0x20ffdf:0xff9621,.56);
+}
+part(masonry,seaGreen,-8,1.24,0,.34,.54,.34,gem);
+const relic=group(8,1.45,0,gallery);
+part(relic,fire,0,0,0,.34,.58,.34,gem);
+for(const a of [0,Math.PI/2])
+  part(relic,gold,0,0,0,.76,.76,.76,lip).rotation.y=a;
+assemble(relic,"memory");
+const jets=[-3.5,3.5].map(x=>{
+  const plume=group(x,.05,0,gallery), stripes=group(x,.04,0,gallery);
+  const band=part(gallery,"#207f90",x,.013,0,2.6,.018,5.55);
+  band.material=new T.MeshBasicMaterial({transparent:true,opacity:.24,depthWrite:false});
+  for (const side of [-1,1]) {
+    part(masonry,gold,x+1.3*side,.025,0,.062,.05,5.63);
+    for(let i=-4;i<=4;i++){
+      part(masonry,dark,x+.68*side,.023,i*.59,.25,.035,.25,round);
+      part(plume, i%2 ? "#a4f8ff" : "#41bacd",.68*side,.69,i*.59,
+        .18,1.6+grain()*.55,.21,cone);
+      part(plume,"#bffcff",.68*side,1.34+grain()*.64,i*.59,.085,.16,.085,gem);
+      part(stripes,"#ffdc8d",.57*side,.02,i*.59,.91,.024,.105).rotation.y=.44*side;
+    }
+  }
+  assemble(plume,"waterJet");
+  assemble(stripes,"jetHatch");
+  return {x,band,plume,stripes,hit:false,mode:""};
+});
+assemble(masonry,"galleryWall");
+
+// A oficina nasce na praça após o resgate. O segundo avental volta com o contrato.
+const bench=group(1.25,0,-4.28);
+part(bench,0x64372a,0,.52,0,2,.82,.68);
+part(bench,gold,0,.98,0,2.15,.09,.76);
+part(bench,dark,-.38,1.16,0,.52,.26,.44);
+part(bench,edge,-.38,1.36,0,.91,.17,.5);
+part(bench,fire,.6,1.15,0,.16,.27,.14,gem);
+part(bench,dark,0,2,0,2,.12,.12);
+for (const s of [-1,1]) part(bench,dark,s*.91,1.47,0,.1,1.17,.1);
+assemble(bench,"anvil");
+const apron=group(.52,1.65,.15,bench);
+part(apron,0xb34528,0,0,0,.54,.75,.08);
+part(apron,gold,0,-.26,.05,.48,.06,.04);
+assemble(apron,"apron");
+
 const particles=lanterns();
 const warningArea = group();
 const fan = part(warningArea,"#ff7d45",0,0.09,0,3.5,1,3.5,
@@ -1409,6 +1640,9 @@ function enterChamber() {
 }
 function exitChamber(message) {
   fight.active = false;
+  gallery.visible=false;
+  $("gallerySignal").hidden=true;
+  $("hud").classList.remove("inGallery");
   $("hud").classList.remove("inArena");
   chamber.visible = guardian.root.visible = warningArea.visible = false;
   mobs.splice(mobs.indexOf(guardian),1);
@@ -1425,16 +1659,172 @@ function setBossState(state,seconds) {
   warningArea.visible=state==="wind";
   guardian.arm.rotation.x=state==="wind" ? -0.82 : 0;
 }
+// O número da vitória identifica o único fragmento ainda não resolvido.
 function defeatGuardian() {
-  if (fight.state==="won") return;
-  setBossState("won",0);
-  guardian.root.visible=flood.visible=false;
-  altar.visible=true;
-  save.guardians++;
-  persist();
-  ui();
-  say("Vitória · +300 moedas · +1 bronze · Confira a mochila");
+  if (fight.state==="won" || fight.state==="saving") return;
+  setBossState("saving",0);
+  const id=save.guardians+1;
+  commitProgress({guardians:id,pending:{id,hp:hero.hp,revive:fight.revive}},()=>{
+    atAltar(false);
+    say("Vitória · +300 moedas e +1 bronze salvos. Vá ao altar.");
+  });
 }
+function atAltar(reposition) {
+  resetMotion();
+  setBossState("won",0);
+  guardian.hp=0;
+  chamber.visible=altar.visible=true;
+  gallery.visible=guardian.root.visible=flood.visible=false;
+  $("hud").classList.remove("inGallery");
+  $("gallerySignal").hidden=true;
+  if (reposition) {
+    hero.p.set(centerX,0,1.6);
+    angle=0;
+  }
+  ui();
+}
+function resumeAltar() {
+  enterChamber();
+  hero.hp=save.pending.hp;
+  fight.revive=save.pending.revive;
+  atAltar(true);
+  say("O fragmento ainda está em risco. Escolha seu destino.");
+  openAltar();
+}
+function openAltar() {
+  if (!save.pending || fight.state!=="won" || $("altarMenu").open) return;
+  clear();
+  $("secured").textContent="Salvos · 300 moedas, 1 bronze e Peitoral da Âncora. "+
+    (save.memory?"Memória de Nilo preservada.":"");
+  $("explore").hidden=save.memory;
+  $("clue").textContent=save.contract ? "Memória entregue a Iara. Contrato concluído." :
+    save.memory ? "Leve a memória de Nilo para a oficina de Iara." :
+    "Atravesse dois jatos e recupere a voz de Nilo. Cada onda tira 20 PV. "+
+    "Você tem "+hero.hp+" PV · "+(fight.revive?"1 reanimação":"Sem reanimação");
+  $("altarMenu").showModal();
+  $("altarMenu").scrollTop=0;
+}
+$("stay").onclick=()=>$("altarMenu").close();
+$("extract").onclick=()=>{
+  if (!$("altarMenu").open || fight.state!=="won" || !save.pending ||
+      save.pending.id!==save.guardians || save.pending.id<=save.extractedAt) return;
+  commitProgress({pending:null,extractedAt:save.pending.id,fragments:save.fragments+1},()=>{
+    $("altarMenu").close();
+    exitChamber("Extração concluída · +1 fragmento");
+    hero.p.set(0,0,-2.15);
+    workshop();
+  });
+};
+function abandonRun() {
+  if (!save.pending || !confirm("Abandonar a saída? Você perderá 1 fragmento. O saque salvo e as memórias ficam com você.")) return;
+  commitProgress({pending:null},()=>exitChamber("Retorno a Vigília · Fragmento perdido. Saque preservado."));
+}
+$("explore").onclick=()=>{
+  if (!$("altarMenu").open || !save.pending || save.memory || fight.state!=="won") return;
+  $("altarMenu").close();
+  resetMotion();
+  angle=0;
+  fight.state="gallery";
+  fight.clock=0;
+  fight.shield=0;
+  for(const jet of jets) {
+    jet.hit=false;
+    jet.mode="";
+  }
+  chamber.visible=false;
+  gallery.visible=relic.visible=true;
+  $("hud").classList.add("inGallery");
+  $("gallerySignal").hidden=false;
+  hero.p.set(galleryX-7,0,0);
+  ui();
+  say("Atravesse quando o piso estiver livre. Espere no círculo central.");
+  galleryTick(0,0);
+};
+function galleryAction() {
+  if (hero.p.distanceTo(echoPoint)<2.1 && !save.memory) {
+    clear();
+    commitProgress({memory:true},()=>{
+      relic.visible=false;
+      ui();
+      $("echo").showModal();
+      $("echo").scrollTop=0;
+    });
+  } else if (hero.p.distanceTo(returnPoint)<2.1) {
+    atAltar(true);
+    openAltar();
+  }
+}
+function passageHit() {
+  const hp=hero.hp-20;
+  if (hp<=0 && !fight.revive) {
+    commitProgress({pending:null},()=>exitChamber("A maré levou o fragmento. Saque e memórias preservados."));
+    return;
+  }
+  const status={...save.pending,hp:hp>0?hp:50,revive:hp>0 && fight.revive};
+  commitProgress({pending:status},()=>{
+    hero.hp=status.hp;
+    fight.revive=status.revive;
+    if (hp<=0) {
+      fight.shield=2;
+      say("Último fôlego · 50 PV · 2 s de proteção");
+    } else say("Jato de água · −20 PV");
+    ui();
+  });
+}
+const echoPoint=new T.Vector3(galleryX+8,0,0);
+const returnPoint=new T.Vector3(galleryX-8,0,0);
+function galleryHud() {
+  $("chapter").textContent="Galeria do Bronze";
+  $("goal").textContent=save.memory ? "Volte ao cristal verde" : "Recupere a voz de Nilo";
+  $("pending").textContent="1 fragmento em risco · "+(fight.revive?"1 reanimação":"Sem reanimação");
+  $("pending").hidden=false;
+  galleryPrompt();
+}
+function galleryPrompt() {
+  const returning=hero.p.distanceTo(returnPoint)<2.1;
+  const collecting=!save.memory && hero.p.distanceTo(echoPoint)<2.1;
+  const hidden=!(returning || collecting);
+  if ($("use").hidden!==hidden) $("use").hidden=hidden;
+  const label=returning?"Voltar ao altar":"Recolher memória";
+  if ($("action").textContent!==label) $("action").textContent=label;
+}
+function galleryTick(dt,t) {
+  fight.clock+=dt;
+  fight.shield=Math.max(0,fight.shield-dt);
+  galleryPrompt();
+  const destination=save.memory?returnPoint:echoPoint;
+  arrow.visible=true;
+  arrow.position.copy(destination).sub(hero.p).clampLength(0,3.5).add(hero.p);
+  arrow.position.y=hero.p.distanceTo(destination)<3.6 ? 3 : 1.15;
+  if (!reduced.matches) {
+    relic.rotation.y=t*1.45;
+    relic.position.y=1.54+.12*Math.sin(2*t);
+  }
+  for(const [i,jet] of jets.entries()) {
+    // Seis segundos por ciclo. Aviso de 1 s e uma única batida por onda.
+    const phase=(fight.clock+3*i)%6;
+    const mode=phase<1 ? "Alerta" : phase<2.85 ? "Jato" : "Livre";
+    if (mode!==jet.mode) {
+      jet.mode=mode;
+      jet.hit=false;
+      jet.stripes.visible=mode==="Alerta";
+      jet.plume.visible=mode==="Jato";
+      jet.band.material.color.set(mode==="Jato"?0x27ebff:mode==="Alerta"?0xff5d1a:0x27cdb2);
+      jet.band.material.opacity=mode==="Livre"?.16:.56;
+      const indicator=$("jet"+i);
+      indicator.textContent=(i===0?"I · ":"II · ")+mode;
+      indicator.className=mode==="Alerta"?"alert":mode==="Jato"?"spray":"";
+    }
+    if (jet.plume.visible) {
+      jet.plume.scale.y=reduced.matches ? 1 : .87+.14*Math.sin(16*t);
+      if (!jet.hit && Math.abs(hero.p.x-galleryX-jet.x)<=1.3) {
+        jet.hit=true;
+        if (fight.shield<=0) passageHit();
+      }
+    }
+  }
+}
+
 function hurtHero(damage) {
   if (fight.shield>0 || (damage!==5 && trail.visible)) return;
   hero.hp -= damage===5 ? damage : damage-gear[save.armor||4][2];
@@ -1451,8 +1841,9 @@ function closeValve() {
   return fight.wet && valves.find(g=>Math.hypot(hero.p.x-centerX-g.position.x,hero.p.z)<1.9);
 }
 function chamberAction() {
+  if (fight.state==="gallery") return galleryAction();
   if (fight.state==="won") {
-    if (hero.p.distanceTo(chamber.position)<2.4) exitChamber("Vitória registrada · Veja a mochila");
+    if (hero.p.distanceTo(chamber.position)<2.4) openAltar();
     else say("Aproxime-se do altar central");
   } else if (closeValve() && !fight.turn) {
     clear();
@@ -1466,7 +1857,9 @@ function bossHud() {
   fight.signature=signature;
   $("chapter").textContent=won ? "ECLUSA LIBERTA" :
     ["","I · A ÂNCORA","II · A MARÉ","III · INVESTIDA"][fight.phase];
-  $("goal").textContent=won ? "Volte pelo altar central" :
+  $("pending").hidden=!won;
+  if (won) $("pending").textContent="1 fragmento em risco";
+  $("goal").textContent=won ? "Escolha seu destino no altar central" :
     fight.turn ? "Girando válvula…" : fight.wet ? "Gire uma válvula lateral" :
     fight.exposed>0 ? "Costas expostas · +25%" :
     fight.phase===2 ? "Maré em "+Math.ceil(fight.rise)+" s" :
@@ -1475,10 +1868,11 @@ function bossHud() {
   $("bossLife").textContent=(won?0:Math.max(1,Math.floor(guardian.hp*100/maxLife)))+"%";
   $("boss").value=Math.max(0,guardian.hp);
   $("use").hidden=!(won || closeValve());
-  $("action").textContent=won ? "Voltar" : "Válvula";
+  $("action").textContent=won ? "Altar" : "Válvula";
 }
 function chamberTick(dt,t) {
   const f=fight, p=hero.p, b=bossPos;
+  if (f.state==="gallery") return galleryTick(dt,t);
   if (guardian.hp<=0) {
     defeatGuardian();
     arrow.visible=true;
@@ -1590,10 +1984,11 @@ function frame(ms) {
     arrow.visible = false;
     clear();
   } else if (duo.active) duoFrame(dt, t);
-  else if (running && !$("bag").open && !$("room").open) tick(dt, t);
+  else if (running && !document.querySelector("dialog[open]")) tick(dt, t);
   else arrow.visible = false;
+  const inGallery=fight.active && fight.state==="gallery";
   let aspect = innerWidth / innerHeight,
-    h = fight.active ? Math.max(8.8, 8.8 / aspect) : running ? Math.max(5.75, 4.8 / aspect) : Math.max(4.55, 3.75 / aspect);
+    h = inGallery ? Math.max(5.9,5.2/aspect) : fight.active ? Math.max(8.8, 8.8 / aspect) : running ? Math.max(5.75, 4.8 / aspect) : Math.max(4.55, 3.75 / aspect);
   cam.left = -h * aspect;
   cam.right = h * aspect;
   cam.top = h;
@@ -1602,7 +1997,10 @@ function frame(ms) {
   let center = running
     ? hero.p.clone()
     : new T.Vector3(aspect > 1 ? -6.1 : -2, aspect > 1 ? 1.65 : -.9, 0);
-  if (fight.active) center.set(centerX, 0.25, 0);
+  if (inGallery) {
+    center.set(hero.p.x,0.55,0);
+    if (aspect>1.7 && Math.abs(Math.cos(angle))>.95) center.x=galleryX;
+  } else if (fight.active) center.set(centerX, 0.25, 0);
   if (viewTime && running && !duo.active)
     center.lerp(tide.position, Math.min(1, (3 - viewTime) * 2, viewTime * 2));
   const orbit = angle + (!running && !reduced.matches ? Math.sin(t*.18)*.095 : 0);
@@ -1941,6 +2339,7 @@ function leaveDuo(msg) {
   $("group").hidden = $("openBag").hidden = false;
   $("ally").hidden = true;
   $("hint").textContent = hint;
+  if (save.pending) return resumeAltar();
   ui();
   say(msg);
 }
