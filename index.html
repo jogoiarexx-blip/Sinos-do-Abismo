@@ -362,12 +362,30 @@
         right: 6px;
       }
     }
+    #forge {
+      width: min(380px, 82vw);
+      max-height: 80dvh;
+      color: #fff3d8;
+      background: linear-gradient(140deg,#173233,#081317);
+      border: 1px solid #c69c5d;
+    }
+    #forge, #forge * { touch-action: pan-y }
+    #forge::backdrop { background: #031115bc }
+    #forge button { width:100%; text-align:left; margin:4px 0 }
+    #forge span { color:#c3d7ce; font-weight:400; line-height:1.7 }
+    #rune { color:#87efd4 }
+    #dodge { min-width: 68px; color:#9affdf; border-color:#539c8e }
+    @media(max-width:1200px) { #hint { display:none } }
+    .inArena #msg { top: 8px; bottom:auto; max-width:36vw; font-size:13px; padding:6px }
+    @media(max-width:660px) { .inArena #msg { top:105px; max-width:82vw; width:fit-content } }
+    #boss { width:100%; height:12px; accent-color:#f3794c; display:block }
+    #loot { color:#83edd0; margin-bottom:5px }
   </style>
   <section id="menu">
     <small>✦ &nbsp; CAPÍTULO I &nbsp; / &nbsp; VIGÍLIA</small>
     <h1>SINOS<br /><span>DO</span> ABISMO</h1>
     <p>
-      A maré trouxe os mortos de volta.<br />Defenda a ponte e desperte o sino.
+      A maré trouxe os mortos de volta.<br />Liberte Iara e desperte o sino.
     </p>
     <button id="play">ENTRAR EM VIGÍLIA</button
     ><button id="party">JOGAR EM DUPLA</button
@@ -383,23 +401,33 @@
     </article>
     <article id="quest">
       <small id="chapter">◆ A ÚLTIMA BADALADA</small>
-      <div id="goal"></div>
+      <progress id="boss" aria-label="Vida do Guardião" hidden max="6000"></progress><div id="goal"></div><div id="rune"></div>
     </article>
     <div id="hint">
-      WASD ou clique · Espaço ataca · E interage · Q cura · R gira · I mochila
+      WASD · Espaço ataca · Shift esquiva · E interage · Q cura · R gira · I mochila
     </div>
     <div id="pad"><div id="nub"></div></div>
     <div id="tools">
       <button id="group">Dupla</button><button id="openBag">Mochila</button
       ><button id="home">☰</button><button id="rotate">↻</button
       ><button id="heal">Curar</button><button id="use">Sino</button
-      ><button id="strike">Atacar</button>
+      ><button id="dodge">Esquiva</button><button id="strike">Atacar</button>
     </div>
     <div id="msg"></div>
   </section>
+  <dialog id="forge" aria-labelledby="smithName">
+    <small>OFICINA DE VIGÍLIA</small>
+    <h2 id="smithName">Iara, a fundidora</h2>
+    <p id="engraving"></p>
+    <button id="impact">◆ Impacto<br><span>Interrompa o ataque inimigo no terceiro golpe.</span></button>
+    <button id="restore">✦ Recuperação<br><span>Recupere até 4 PV no terceiro golpe.</span></button>
+    <p>Acerte o mesmo alvo três vezes. Recarga de 6 s. Troque aqui sem custo.</p>
+    <button id="later">Voltar</button>
+  </dialog>
   <dialog id="bag">
     <button id="close">Voltar</button><small>FERRANTE</small>
     <h2>Mochila</h2>
+    <div id="loot"></div>
     <div id="power"></div>
     <div id="items"></div>
     <button id="buy">Comprar poção · 30 moedas</button>
@@ -448,5 +476,5 @@
     </p>
   </dialog>
   <script src="vendor/three.min.js"></script>
-  <script src="game.js?v=3"></script>
+  <script src="game.js?v=5"></script>
 </html>
