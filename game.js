@@ -3,14 +3,25 @@ const $ = (id) => document.getElementById(id),
   T = THREE,
   scene = new T.Scene(),
   cam = new T.OrthographicCamera(-10, 10, 10, -10, 0.1, 120),
-  renderer = new T.WebGLRenderer({ antialias: true });
+  renderer = startRenderer();
+function startRenderer() {
+  try {
+    return new T.WebGLRenderer({antialias:true});
+  } catch (error) {
+    $("graphicsError").hidden=false;
+    $("play").hidden=$("party").hidden=true;
+    throw error;
+  }
+}
 document.body.prepend(renderer.domElement);
-scene.background = new T.Color(0x30565b);
-scene.fog = new T.FogExp2(0x456770, 0.015);
-scene.add(new T.HemisphereLight(0xd8faff, 0x835965, 1.65));
-let sun = new T.DirectionalLight(0xffdfaf, 2);
-sun.position.set(6, 12, 5);
-scene.add(sun);
+scene.background = new T.Color(0x0c1b32);
+scene.fog = new T.Fog(0x192e4c, 44, 66);
+scene.add(new T.HemisphereLight(0xafceff, 0x68444f, 1.32));
+const sun = new T.DirectionalLight(0xffd599, 2.45);
+sun.position.set(7, 9, 4);
+const rim = new T.DirectionalLight(0x70cfff, 2.1);
+rim.position.set(-6,4,-7);
+scene.add(sun,rim);
 let seed = 34;
 function rand() {
   seed = (seed * 16807) % 2147483647;
@@ -21,12 +32,12 @@ const mats = {},
   round = new T.CylinderGeometry(1, 1, 1, 10),
   cone = new T.ConeGeometry(1, 1, 8),
   gem = new T.OctahedronGeometry(),
-  stone = 0x536169,
-  edge = 0x87908a,
-  gold = 0xc7893e,
+  stone = 0x465675,
+  edge = 0x748399,
+  gold = 0xe4983a,
   roof = 0x234148,
   dark = 0x1a292d,
-  fire = "#ffbf54";
+  fire = "#ffcf66";
 function group(x = 0, y = 0, z = 0, p = scene) {
   let g = new T.Group();
   p.add(g);
@@ -48,25 +59,263 @@ function pillar(p, x, z, h) {
   part(p, stone, x, h / 2, z, 0.65, h, 0.65);
   for (let y of [0.2, h - 0.18]) part(p, edge, x, y, z, 0.86, 0.36, 0.86);
 }
-const world = group(),
-  tiles = [0x52636a, 0x49585f, 0x627074, 0x556167];
-part(world, 0x12414b, 0, -1.1, 0, 110, 0.2, 100);
-for (let i = 0; i < 500; i++)
-  part(
-    world,
-    0x39747b,
-    rand() * 60 - 30,
-    -0.98,
-    rand() * 42 - 21,
-    rand() * 2,
-    0.02,
-    0.06,
-  );
-for (let x = -9; x <= 23; x++)
-  for (let z = -7; z <= 7; z++) {
-    if (x >= 7 && x <= 14 && Math.abs(z) > 2) continue;
-    part(world, tiles[Math.floor(rand() * 4)], x, -0.62, z, 0.98, 1.22, 0.98);
+// Os dois mapas são gerados uma vez. O piso repete a pedra em coordenadas
+// do mundo. Luz, musgo e oclusão variam pelas cores dos vértices.
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+let paintSeed = 757;
+function grain() {
+  paintSeed = (paintSeed * 16807) % 2147483647;
+  return paintSeed / 2147483647;
+}
+function painted(size, draw) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  draw(canvas.getContext("2d"),size);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  return map;
+}
+const stoneMap = painted(512, (ctx,n) => {
+  ctx.fillStyle="#444955";
+  ctx.fillRect(0,0,n,n);
+  for (let row=0;row<12;row++) {
+    const y=row*n/12, h=n/12;
+    let x=row%2 ? -38 : 0;
+    for (let i=0;i<7;i++) {
+      const w=i===6 ? n-(row%2 ? 38 : 0)-x : 58+grain()*26;
+      const v=Math.floor(145+grain()*48);
+      for (const u of [x,x+n]) {
+        if (u>=n) continue;
+        for (const [inset,fill] of [[0.7,"#616471"],[1.5,"#c4c9cd"],[2.6,"rgb("+v+","+v+","+v+")"]]) {
+          ctx.fillStyle=fill;
+          ctx.beginPath();
+          ctx.roundRect(u+inset,y+inset,w-inset*2,h-inset*2.1,4);
+          ctx.fill();
+        }
+        if (grain()<0.34) {
+          ctx.beginPath();
+          ctx.moveTo(u+w*0.57,y);
+          ctx.lineTo(u+w*0.43,y+h*0.39);
+          ctx.lineTo(u+w*0.48,y+h*0.44);
+          ctx.lineTo(u+w*0.36,y+h*0.68);
+          ctx.strokeStyle="#25273858";
+          ctx.stroke();
+        }
+      }
+      x+=w;
+    }
   }
+  for (let i=0;i<23000;i++) {
+    ctx.fillStyle=i%2 ? "#18182320" : "#ffffff22";
+    ctx.fillRect(grain()*n,grain()*n,1+grain()*3,1+grain());
+  }
+});
+stoneMap.wrapS=stoneMap.wrapT=T.RepeatWrapping;
+stoneMap.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+const softMap=painted(64,ctx=>{
+  const g=ctx.createRadialGradient(32,32,0,32,32,32);
+  for (const [r,a] of [[0,1],[0.15,0.8],[0.42,0.35],[0.72,0.08],[1,0]])
+    g.addColorStop(r,"rgba(255,255,255,"+a+")");
+  ctx.fillStyle=g;
+  ctx.fillRect(0,0,64,64);
+});
+const poolMaterial=new T.MeshBasicMaterial({map:stoneMap,vertexColors:true,fog:false});
+const torches=[-8,5,16,23];
+const ruins=[30,35,40,45];
+const cottages=[-8,-3.8,0.5,5,16,20.3,24.6];
+function paving(parent,x,z,w,d,arena=false) {
+  const geo=arena ? new T.RingGeometry(0,7.95,64,18) :
+    new T.PlaneGeometry(w,d,Math.ceil(w*2.5),Math.ceil(d*2.5));
+  geo.rotateX(-Math.PI/2);
+  const {position,uv}=geo.attributes, colors=[];
+  const color=new T.Color();
+  const pool=(dx,dz,r)=>Math.max(0,1-(dx*dx+dz*dz)/(r*r))**3;
+  const shadow=(dx,dz,size)=>color.multiplyScalar(1-0.94*pool(dx,dz,size));
+  const warm=(f)=>{ color.r+=1.45*f; color.g+=0.39*f; color.b+=0.055*f; };
+  for(let i=0;i<position.count;i++) {
+    const u=x+position.getX(i), v=z+position.getZ(i);
+    uv.setXY(i,u/6,v/6);
+    if (arena) {
+      const radius=Math.hypot(u,v);
+      color.set(0x527584).multiplyScalar(0.6+0.55*pool(u,v,9));
+      color.g+=0.13*pool(radius-7,0,2);
+      color.b+=0.16*pool(radius-7,0,2);
+    } else {
+      const marsh=u>=29.5;
+      color.set(marsh?0x528078:0x7087a6);
+      color.multiplyScalar(0.64+0.27*Math.cos(u*1.3+v*0.7)+grain()*0.15);
+      warm(0.8*pool(u+3,v,4.6));
+      shadow(u+3,v,2.5);
+      for (const a of torches) {
+        const b=Math.abs(v)-4;
+        warm(pool(u-a,b,4.6));
+        shadow(u-a,b,1.2);
+        shadow(u-a+0.68,b,1.6);
+      }
+      for (const a of cottages) {
+        warm(0.56*pool(u-a,v+5.6,3.7));
+      }
+      if (marsh) for (const a of ruins) {
+        const l=pool(u-a,v+5.7,4.6);
+        color.g+=l*0.85;
+        color.b+=l*0.6;
+      }
+      if (!marsh && v<-5) color.multiplyScalar(Math.max(0.15,1-(Math.abs(v)-5)*0.77));
+      if (u>6.4 && u<14.6) color.multiplyScalar(1-0.22*Math.abs(v));
+    }
+    colors.push(color.r,color.g,color.b);
+  }
+  geo.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+  const mesh=new T.Mesh(geo,poolMaterial);
+  mesh.position.set(x,arena?0.001:-0.004,z);
+  parent.add(mesh);
+}
+const seaMaterial=new T.ShaderMaterial({
+  uniforms:{time:{value:0}},
+  vertexShader:`
+    varying vec2 water;
+    void main(){
+      vec4 world=modelMatrix*vec4(position,1.);
+      water=world.xz;
+      gl_Position=projectionMatrix*viewMatrix*world;
+    }`,
+  fragmentShader:`
+    varying vec2 water;
+    uniform float time;
+    void main(){
+      vec2 p=water;
+      float swell=sin(p.x*1.9+p.y*2.1+time)+sin(p.y*4.5-time*.76);
+      float crest=sin(p.y*13.+p.x*1.4+swell*2.+time*.7);
+      float ripples=smoothstep(.82,1.,crest)*smoothstep(.1,1.95,swell);
+      vec3 base=mix(vec3(.004,.017,.055),vec3(.01,.115,.154),.43+.20*swell);
+      float glint=pow(max(0.,cos(p.x*1.18+.3*swell)),12.);
+      glint *= 1.-smoothstep(43.,50.,p.x);
+      gl_FragColor=vec4(base+vec3(.13,.46,.61)*ripples*.4+
+         vec3(.56,.21,.05)*glint*max(0.,crest)*.38,1.);
+      #include <colorspace_fragment>
+    }`
+});
+function sea(parent,x,y,width,depth) {
+  const m=new T.Mesh(new T.PlaneGeometry(width,depth),seaMaterial);
+  m.rotation.x=-Math.PI/2;
+  m.position.set(x,y,0);
+  parent.add(m);
+}
+const softShadow=new T.MeshBasicMaterial({color:0x030512,map:softMap,transparent:true,
+  opacity:0.94,depthWrite:false});
+const shadowGeo = new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+function shadow(parent,w,d) {
+  const o=new T.Mesh(shadowGeo,softShadow);
+  o.scale.set(w,1,d);
+  o.position.set(-0.13,0.028,0.1);
+  parent.add(o);
+}
+const lights = [];
+function glow(x,y,z,size,tint,alpha=0.55,drift=0) {
+  lights.push({x,y,z,size,tint,alpha,drift});
+}
+// Todas as luzes suaves e faíscas compartilham uma única chamada.
+function lanterns(){
+  const positions=[],colors=[],params=[];
+  for(let i=0;i<300;i++) {
+    const x=grain()*86-10;
+    glow(x,grain()*4.5,grain()*17-8.5,0.045+grain()*0.17,
+      x>28?0x65ffda:0xffca66,0.9,1);
+  }
+  for (const {x,y,z,size,tint,alpha,drift} of lights) {
+    positions.push(x,y,z);
+    colors.push(...new T.Color(tint).toArray());
+    params.push(size,alpha,drift);
+  }
+  const geo=new T.BufferGeometry();
+  for (const [name,data] of [["position",positions],["tint",colors],["spec",params]])
+    geo.setAttribute(name,new T.Float32BufferAttribute(data,3));
+  const material=new T.ShaderMaterial({
+    uniforms:{time:seaMaterial.uniforms.time,px:{value:1},arena:{value:0},hideWindows:{value:0}},
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`
+      attribute vec3 spec,tint;
+      uniform float time,px,arena,hideWindows;
+      varying vec4 light;
+      void main() {
+        if ((arena>0.5 && position.x<49.) || (arena<0.5 && position.x>=49.) ||
+            (hideWindows>0.5 && position.z< -5.55 && position.x<28. && spec.z==0.)) {
+          gl_Position=vec4(2.,2.,2.,1.);
+          gl_PointSize=1.;
+          light=vec4(0.);
+          return;
+        }
+        float t=position.x*8.+position.z+time;
+        vec3 offset=vec3(sin(t*.57),sin(t*.9),cos(t*.43))*spec.z*.58;
+        vec4 pos=modelViewMatrix*vec4(position+offset,1.);
+        pos.z+=spec.z==0. ? 0.42 : 0.;
+        gl_Position=projectionMatrix*pos;
+        gl_PointSize=max(1.,spec.x*px);
+        light=vec4(tint,spec.y*(.83+.17*sin(t*3.))*(1.-spec.z*.5*(1.+cos(t))));
+      }`,
+    fragmentShader:`
+      varying vec4 light;
+      void main(){
+        vec2 d=gl_PointCoord-.5;
+        float v=max(0.,1.-4.*dot(d,d));
+        gl_FragColor=vec4(light.rgb,light.a*v*v*v*v);
+      }`
+  });
+  scene.add(new T.Points(geo,material));
+  return material.uniforms;
+}
+// Une as partes rígidas em coordenadas locais. Modelos repetidos usam a
+// mesma geometria, inclusive depois de sair da sala ou reiniciar a partida.
+const shells=new Map(), solid=new T.MeshLambertMaterial({vertexColors:true}),
+  luminous=new T.MeshBasicMaterial({vertexColors:true});
+function assemble(parent,id) {
+  for(const mat of [solid,luminous]) {
+    const members=parent.children.filter(m=>m.isMesh && !m.material.transparent &&
+      !m.material.map && !m.material.vertexColors &&
+      (mat===luminous ? m.material.isMeshBasicMaterial : m.material.isMeshLambertMaterial));
+    if (!members.length) continue;
+    const key=id+mat.id;
+    if (!shells.has(key)) {
+      const coords=[],normals=[],colors=[],indices=[],v=new T.Vector3(),n=new T.Matrix3();
+      for (const mesh of members) {
+        mesh.updateMatrix();
+        const {position,normal}=mesh.geometry.attributes;
+        n.getNormalMatrix(mesh.matrix);
+        const start=coords.length/3,idx=mesh.geometry.index;
+        for (let i=0;i<position.count;i++) {
+          v.fromBufferAttribute(position,i).applyMatrix4(mesh.matrix);
+          coords.push(v.x,v.y,v.z);
+          v.fromBufferAttribute(normal,i).applyNormalMatrix(n);
+          normals.push(v.x,v.y,v.z);
+          const c=mesh.material.color;
+          colors.push(c.r,c.g,c.b);
+        }
+        for (let i=0;i<(idx?idx.count:position.count);i++)
+          indices.push(start+(idx?idx.getX(i):i));
+      }
+      const geo=new T.BufferGeometry();
+      for (const [name,data] of [["position",coords],["normal",normals],["color",colors]])
+        geo.setAttribute(name,new T.Float32BufferAttribute(data,3));
+      geo.setIndex(indices);
+      shells.set(key,geo);
+    }
+    parent.remove(...members);
+    parent.add(new T.Mesh(shells.get(key),mat));
+  }
+}
+const world = group();
+const shore = group();
+sea(shore,14,-0.95,106,72);
+for (const [x,w,d] of [[-1.5,16,15],[10.5,8,5],[19,9,15],[37.5,16,15]]) {
+  part(world,0x2a3647,x,-0.63,0,w,1.24,d);
+  paving(shore,x,0,w,d);
+  for(let s of [-1,1]) {
+    part(world,dark,x,-0.22,s*d/2,w,0.31,0.16);
+    for(let i=0;i<w;i++) {
+      part(world,stone,x-w/2+i+0.5,-0.05,s*(d/2-0.17),0.95,0.23,0.36);
+    }
+  }
+}
 for (let i = 0; i < 95; i++) {
   let x = rand() * 55 - 20,
     z = rand() * 36 - 18;
@@ -104,16 +353,13 @@ function house(x, z, h) {
   part(g, 0x343f42, 0, h + 0.6, 0, 2, 2, 1.7, cone);
   part(g, stone, 1, h + 1.8, -0.6, 0.52, 2, 0.52);
 }
-for (let x of [-8, -3.8, 0.5, 5, 16, 20.3, 24.6])
+for (let x of cottages)
   house(x, -7.6, 3 + rand() * 3);
-for (let x of [-8, 5, 16, 23])
+for (let x of torches)
   for (let z of [-4, 4]) {
     pillar(world, x, z, 2.4);
     part(world, gold, x, 2.5, z, 0.47, 0.25, 0.47, round);
     part(world, fire, x, 3, z, 0.32, 0.75, 0.32, gem);
-    let light = new T.PointLight(0xff9032, 8, 5);
-    light.position.set(x, 2.8, z);
-    scene.add(light);
   }
 for (let z of [-2.4, 2.4])
   for (let x = 7; x <= 14; x++) {
@@ -121,38 +367,65 @@ for (let z of [-2.4, 2.4])
     if (x % 2) pillar(world, x, z, 1);
   }
 const bell = group(-3, 0, 0, world);
-for (let i = 0; i < 3; i++)
-  part(
-    bell,
-    i === 2 ? gold : stone,
-    0,
-    0.09 + i * 0.17,
-    0,
-    2 - i * 0.25,
-    0.18,
-    2 - i * 0.25,
-    round,
-  );
-for (let s of [-1, 1]) {
-  pillar(bell, s * 1.38, 0, 4.5);
-  part(bell, gold, s * 1.38, 4.9, 0, 0.48, 1.3, 0.48, cone);
-  part(bell, 0x922c29, s * 1.38, 3, 0.36, 0.54, 1.9, 0.08);
+const halo = new T.RingGeometry(.95,1,48).rotateX(-Math.PI/2);
+for (let i=0;i<3;i++) {
+  part(bell,i===2 ? dark : stone,0,0.09+i*0.17,0,2-i*.25,.18,2-i*.25,round);
+  part(bell,gold,0,0.181+i*0.17,0,1.98-i*.25,1,1.98-i*.25,halo);
 }
-part(bell, dark, 0, 4, 0, 3.8, 0.43, 0.55);
-part(bell, gold, 0, 3.65, 0, 0.2, 0.64, 0.2, round);
-for (let [y, r, h] of [
-  [3.2, 0.58, 0.4],
-  [2.75, 0.74, 0.69],
-  [2.34, 0.88, 0.25],
-  [2.13, 1, 0.18],
-  [1.9, 0.24, 0.37],
-])
-  part(bell, gold, 0, y, 0, r, h, r, round);
-part(bell, fire, 0, 2.44, 0, 0.9, 0.05, 0.9, round);
+for (let i=0;i<32;i++) {
+  const a=i*Math.PI/16;
+  part(bell,i%4?gold:fire,2.26*Math.sin(a),0.014,2.26*Math.cos(a),
+    0.054,0.024,i%4?0.12:0.43).rotation.y=a;
+}
+for(let s of [-1,1]) {
+  const x=s*1.46;
+  pillar(bell,x,0,4.65);
+  for(const y of [0.6,1.05,3.96,4.5]) part(bell,gold,x,y,0,.78,.1,.78);
+  part(bell,dark,x,4.94,0,0.6,1.34,0.6,cone);
+  part(bell,gold,x,5.4,0,.23,.8,.23,cone);
+  part(bell,fire,x,5.85,0,.12,.24,.12,gem);
+  glow(x-3,5.85,0,1.7,0xff9b35);
+  part(bell,0xa5212b,x,2.75,.39,.57,2.3,.09);
+  for(const side of [-1,1])
+    part(bell,gold,x+side*.25,2.75,.446,.027,2.3,.03);
+  part(bell,gold,x,2.2,.45,.33,.33,.04).rotation.z=Math.PI/4;
+  part(bell,fire,x,2.2,.48,.16,.16,.03).rotation.z=Math.PI/4;
+  part(bell,gold,x,2.91,.45,.04,1.35,.03);
+  part(bell,0x823038,x,1.52,.39,.38,.33,.08,cone).rotation.z=Math.PI;
+  for(const z of [-.65,.65]) {
+    part(bell,dark,x,.75,z,.36,.56,.36,round);
+    part(bell,fire,x,1.1,z,.2,.44,.2,gem);
+    glow(x-3,1.18,z,2.35,0xff7628,.75);
+  }
+}
+part(bell,dark,0,4.13,0,3.97,.44,.69);
+for(const y of [3.95,4.35]) part(bell,gold,0,y,0,4,.065,.73);
+part(bell,gold,0,4.4,0,.63,.63,.44).rotation.z=Math.PI/4;
+part(bell,fire,0,4.4,.24,.26,.26,.14).rotation.z=Math.PI/4;
+part(bell,gold,0,3.7,0,.18,.51,.18,round);
+const bronze = new T.MeshPhongMaterial({color:0xd58737,specular:0xffe2a0,shininess:13});
+const profile = [[0,3.58],[.4,3.57],[.55,3.45],[.64,3.23],[.7,2.78],
+  [.8,2.44],[.91,2.28],[1.06,2.18],[1.06,2.06],[.95,2.06],[.67,2.49],[0,2.51]];
+const casting = new T.Mesh(new T.LatheGeometry(profile.reverse().map(p=>new T.Vector2(...p)),40),bronze);
+bell.add(casting);
+const lip = new T.TorusGeometry(1,.034,6,36);
+for(const [y,r] of [[3.41,.58],[3.24,.65],[2.63,.75],[2.49,.8],[2.18,1.055],[2.07,1.055]])
+  part(bell,y===2.49||y===3.24?fire:gold,0,y,0,r,r,r,lip).rotation.x=Math.PI/2;
+for(let i=0;i<14;i++) {
+  const a=i*Math.PI/7;
+  const crest=group(.694*Math.sin(a),2.91,.694*Math.cos(a),bell);
+  crest.rotation.y=a;
+  part(crest,0x5c321c,0,0,0,.18,.18,.047).rotation.z=.785;
+  part(crest,fire,0,0,.03,.1,.1,.035).rotation.z=.785;
+}
+part(bell,dark,0,1.95,0,.085,.69,.085,round);
+part(bell,gold,0,1.73,0,.22,.35,.22,gem);
+part(bell,fire,0,.535,0,.94,1,.94,halo);
+glow(-3,1.09,0,4.6,0xff912b,.42);
+glow(-3,2.1,.95,2.5,0xff912b,.32);
 for (let x = 2; x < 20; x += 2)
-  part(world, gold, x, 0.01, 0, 0.14, 0.015, 0.38).rotation.y = 0.7;
-// Batch static geometry by mesh and material
-
+  for(const s of [-1,1])
+    part(world,fire,x,.018,s*.105,.064,.032,.3).rotation.y=s*-.88;
 // Passarela de madeira, juncos e ruínas da eclusa
 for (let x = 24; x <= 45; x++) {
   if (x < 30) {
@@ -164,33 +437,8 @@ for (let x = 24; x <= 45; x++) {
     }
     continue;
   }
-  for (let z = -7; z <= 7; z++) {
-    part(
-      world,
-      [0x384f45, 0x445e50, 0x50655c][Math.floor(rand() * 3)],
-      x,
-      -0.58,
-      z,
-      0.995,
-      1.14,
-      0.995,
-    );
-    if (Math.abs(z) > 5)
-      for (let i = 0; i < 5; i++)
-        part(
-          world,
-          0x809051,
-          x + rand() - 0.5,
-          0.23,
-          z + rand() - 0.5,
-          0.07,
-          0.4 + rand(),
-          0.07,
-          cone,
-        ).rotation.z = rand() - 0.5;
-  }
 }
-for (let x of [30, 35, 40, 45]) {
+for (let x of ruins) {
   pillar(world, x, -5.9, 4);
   part(world, 0x283839, x, 2, -6.5, 4.9, 3.8, 0.65);
   for (let i = 0; i < 6; i++)
@@ -199,59 +447,154 @@ for (let x of [30, 35, 40, 45]) {
 }
 for (let x = 24; x < 44; x += 2)
   part(world, gold, x, 0.01, 0, 0.13, 0.03, 0.36).rotation.y = 0.7;
-world.updateMatrixWorld(true);
-let batches = new Map();
-world.traverse((o) => {
-  if (o.isMesh) {
-    let key = o.geometry.id + "-" + o.material.id;
-    if (!batches.has(key)) batches.set(key, []);
-    batches.get(key).push(o);
+// Bornes, ferragens e vegetação ficam nas margens da rota.
+for(const a of torches) for(const z of [-4,4]){
+  glow(a,3,z,4.9,0xff7d25,.58);
+  glow(a,3,z,1.6,0xffce61,.95);
+  for(const s of [-1,1]) {
+    part(world,0xff8c29,a+.15*s,2.92,z,.17,.42,.14,gem).rotation.z=-s*.47;
+    part(world,gold,a+.36*s,2.65,z,.07,.55,.09).rotation.z=-s*.28;
   }
-});
-for (let list of batches.values()) {
-  let o = new T.InstancedMesh(list[0].geometry, list[0].material, list.length);
-  list.forEach((a, i) => o.setMatrixAt(i, a.matrixWorld));
-  scene.add(o);
+  for(const y of [.45,1.99]) part(world,gold,a,y,z,.71,.085,.71);
 }
-scene.remove(world);
+for (const x of cottages) {
+  for (const s of [-1,1]) {
+    glow(x+s*.93,1.68,-5.58,2.6,0xff8829,.31);
+    part(world,stone,x+s*.93,.9,-5.65,.88,.15,.5);
+    part(world,dark,x+s*.93,1.82,-5.70,.64,.072,.08);
+  }
+  part(world,0x442b32,x,.92,-5.8,.85,1.85,.18);
+  part(world,gold,x+.27,.87,-5.66,.081,.083,.1);
+  for(const y of [.3,1.55]) part(world,dark,x,y,-5.68,.78,.08,.09);
+}
+for(let i=0;i<98;i++) {
+  const x=grain()*52-8.5,z=(i%2?1:-1)*(5.55+grain()*1.68);
+  if ((x>6.2&&x<14.8)||(x>23.2&&x<29.8)) continue;
+  part(world,dark,x,.04,z,.18+grain()*.32,.09,.19+grain()*.31,round);
+  for(let j=-2;j<=2;j++)
+    part(world,j%2?0x396776:0x477e67,x+j*.08,.18,z+grain()*.25,.08,.3+grain()*.65,.09,cone).rotation.z=-j*.38;
+  if (i%4===0) part(world,"#75ffd3",x,.41,z,.08,.18,.08,gem);
+}
+for(const x of ruins) glow(x,2.9,-5.4,4,0x13ffce,.72);
+for(const x of [-6,2.2,18,21.5,32,39]) {
+  const z=x===2.2?-5.4:5.95;
+  for(const dx of [0,.84]){
+    const k=group(x+dx,0,z+grain()*.35,world);
+    k.rotation.y=grain();
+    part(k,0x724230,0,.43,0,.45,.86,.45,round);
+    for(const y of [.12,.68,.89])part(k,dark,0,y,0,.47,.084,.47,round);
+  }
+  part(world,fire,x,.99,z,.085,.31,.085,gem);
+  glow(x,1.1,z,2.2,0xffac36,.55);
+}
+for(let x=7;x<=14;x++) for(const s of [-1,1]) {
+  part(world,gold,x,.64,2.3*s,1,.068,.12);
+  if(x%2) {
+    part(world,fire,x,1.13,2.4*s,.12,.28,.12,gem);
+    glow(x,1.16,2.4*s,1.8,0xffb155,.42);
+  }
+}
+// Instâncias separadas por trecho da estrada. A cor de cada bloco fica no
+// atributo instanceColor, sem outro material nem textura por variação.
+const buildings=[], statics=group();
+function buildStreet() {
+  const lit = new T.MeshLambertMaterial(), flat = new T.MeshBasicMaterial();
+  const batches = new Map();
+  world.updateMatrixWorld(true);
+  world.traverse(mesh=>{
+    if (!mesh.isMesh) return;
+    const {geometry,material,matrixWorld}=mesh;
+    const surface = material.isMeshLambertMaterial ? lit :
+      material.isMeshBasicMaterial ? flat : material;
+    const x=matrixWorld.elements[12],y=matrixWorld.elements[13],z=matrixWorld.elements[14];
+    const facade=z < -5.58 && y>0.72 && x<28;
+    const sector = Math.floor((x+9.5)/16);
+    const key=[geometry.id,surface.id,sector,facade].join(":");
+    if (!batches.has(key)) batches.set(key,{geometry,surface,facade,items:[]});
+    batches.get(key).items.push(mesh);
+  });
+  for (const {geometry,surface,facade,items} of batches.values()) {
+    const mesh=new T.InstancedMesh(geometry,surface,items.length);
+    items.forEach((item,i)=>{
+      mesh.setMatrixAt(i,item.matrixWorld);
+      if (surface!==item.material) mesh.setColorAt(i,item.material.color);
+    });
+    mesh.computeBoundingBox();
+    if (facade) buildings.push(mesh);
+    statics.add(mesh);
+  }
+  scene.remove(world);
+  world.clear();
+}
+buildStreet();
+const clipping=new T.Frustum(), viewProjection=new T.Matrix4();
+function cullStreet(orbit) {
+  shore.visible=statics.visible=!fight.active;
+  if (fight.active) return;
+  cam.updateMatrixWorld();
+  clipping.setFromProjectionMatrix(viewProjection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+  for(const mesh of statics.children) mesh.visible=clipping.intersectsBox(mesh.boundingBox);
+  // Evita que o casario esconda o herói ao girar para o outro lado da praça.
+  particles.hideWindows.value=Number(running && Math.cos(orbit)<-0.3 && hero.p.z<0.5);
+  if (particles.hideWindows.value) {
+    for(const mesh of buildings) mesh.visible=false;
+  }
+}
+// Silhuetas distintas para o Ferrante e os afogados.
+const cuirass=new T.CylinderGeometry(.49,.34,.75,8);
+const helm=new T.SphereGeometry(1,10,6,0,Math.PI*2,0,Math.PI/2);
+const skirt=new T.CylinderGeometry(.32,.46,.36,8);
+const shield=new T.CylinderGeometry(1,1,.17,8).rotateX(Math.PI/2);
 function actor(enemy = false) {
-  let root = group(),
-    body = group(0, 0, 0, root),
-    legs = [],
-    armor = enemy ? 0x2b5852 : 0x35465b,
-    trim = enemy ? 0x72a397 : gold;
-  part(root, 0x233339, 0, 0.026, 0, 0.59, 0.022, 0.43, round);
-  for (let s of [-1, 1]) {
-    legs.push(part(body, dark, s * 0.16, 0.33, 0, 0.25, 0.6, 0.29));
-    part(body, trim, s * 0.39, 1.12, 0, 0.33, 0.28, 0.52);
-    part(body, armor, s * 0.41, 0.88, 0.05, 0.24, 0.4, 0.28);
-    part(
-      body,
-      enemy ? "#62ffca" : fire,
-      s * 0.11,
-      1.53,
-      0.264,
-      0.14,
-      0.056,
-      0.04,
-    );
+  const root=group(), body=group(0,0,0,root), legs=[];
+  const armor=enemy?0x255467:0x39466a, trim=enemy?0x66968b:0xf2ab46;
+  const accent=enemy?"#60ffda":"#ffdb83";
+  shadow(root,2.8,1.75);
+  for(const s of [-1,1]) {
+    const leg=group(s*.18,.53,0,body);
+    part(leg,dark,0,-.23,0,.14,.47,.14,round);
+    part(leg,armor,0,-.41,.038,.27,.22,.38);
+    part(leg,trim,0,-.23,0,.14,.064,.14,round);
+    assemble(leg,enemy?"ankle":"boot");
+    legs.push(leg);
+    part(body,trim,s*.415,1.22,0,.29,.29,.32,helm);
+    part(body,armor,s*.434,1.12,0,.26,.2,.29,round);
+    part(body,trim,s*.45,1,0,.23,.07,.26,round);
+    part(body,dark,s*.49,.88,.11,.17,.29,.18,round);
+    part(body,accent,s*.121,1.64,.31,.154,.055,.047).rotation.z=s*.21;
+    part(body,trim,s*.248,1.58,.164,.093,.34,.3).rotation.z=-s*.16;
+    part(body,trim,s*.166,1.16,.286,.35,.058,.05).rotation.z=s*.58;
   }
-  part(body, armor, 0, 0.92, 0, 0.65, 0.76, 0.48);
-  part(body, trim, 0, 0.72, 0, 0.69, 0.11, 0.51);
-  part(body, enemy ? 0x122726 : 0x17212d, 0, 1.52, 0, 0.49, 0.5, 0.49);
-  part(body, trim, 0, 1.76, 0, 0.53, 0.11, 0.52);
-  let arm = group(-0.52, 0.85, 0.22, body);
-  if (!enemy) {
-    part(body, 0xa52b27, 0, 0.86, -0.34, 0.72, 1.1, 0.09).rotation.x = 0.22;
-    part(body, 0xad3523, 0, 1.94, 0, 0.11, 0.36, 0.56);
-    part(arm, gold, 0, 0, 0.21, 0.52, 0.1, 0.12);
-    part(arm, 0xd1e5f0, 0, 0, 0.88, 0.17, 0.09, 1.38);
-    part(body, gold, 0.51, 0.86, 0.26, 0.48, 0.66, 0.13);
+  part(body,armor,0,.99,0,1,1,.75,cuirass);
+  part(body,armor,0,.616,0,1,1,.8,skirt);
+  part(body,trim,0,.75,0,.397,.098,.34,round);
+  part(body,accent,0,1.09,.356,.084,.125,.063,gem);
+  part(body,0x111928,0,1.59,0,.32,.42,.31,round);
+  part(body,armor,0,1.77,0,.345,.28,.34,helm);
+  part(body,trim,0,1.765,0,.347,.086,.347,round);
+  part(body,trim,0,1.64,.32,.075,.32,.065);
+  const arm=group(-.56,.89,.18,body);
+  if(!enemy) {
+    for(const s of [-1,1]) {
+      part(body,0x99182a,s*.19,.88,-.39,.43,1.18,.12).rotation.set(.28,0,s*.17);
+      part(body,trim,s*.26,.36,-.54,.39,.06,.14).rotation.z=s*.17;
+    }
+    part(body,0xeb3428,0,2.065,-.07,.126,.27,.53,gem);
+    part(body,0xb21528,0,1.96,-.38,.102,.36,.25,gem).rotation.x=.38;
+    part(body,trim,.57,.92,.34,.448,.53,.9,shield);
+    part(body,0x782330,.57,.92,.409,.36,.435,.71,shield);
+    part(body,trim,.57,.92,.49,.172,.27,.06,gem);
+    part(arm,gold,0,0,.21,.56,.1,.115);
+    part(arm,0xf3ffff,0,0,.94,.13,.055,1.52,gem);
+    part(arm,fire,0,0,.13,.085,.085,.1,gem);
   } else {
-    part(body, 0x204438, 0, 1.92, 0, 0.31, 0.64, 0.31, cone);
-    part(arm, trim, 0, 0, 0.43, 0.13, 0.11, 0.98);
+    for(const s of [-1,1])
+      part(body,trim,s*.25,1.99,0,.103,.57,.15,cone).rotation.z=-s*.57;
+    part(arm,trim,0,0,.52,.115,.12,1.12);
+    part(arm,accent,0,0,1,.11,.15,.25,gem);
   }
-  return { root, body, legs, arm, p: root.position, hp: 60, cd: 0 };
+  assemble(body,enemy?"drowned":"ferrante");
+  return {root,body,legs,arm,p:root.position,hp:60,cd:0};
 }
 const hero = actor(),
   mobs = [],
@@ -301,16 +644,20 @@ for (const s of [-1, 1]) {
     part(cage, gold, x, 1.25, s * 0.9, 0.065, 2.4, 0.065);
   part(cage, dark, s * 0.9, 1.25, 0, 0.08, 2.4, 0.12);
 }
-const lock = part(cage, fire, 0, 1, 1, 0.2, 0.27, 0.15, gem);
+const lock = part(scene, fire, 0, 1, 1, 0.2, 0.27, 0.15, gem);
 part(smith, 0x913c26, 0, 0.57, 0, 0.43, 1.12, 0.37, round);
 part(smith, 0xe6ac78, 0, 1.4, 0, 0.49, 0.5, 0.49);
 part(smith, 0x742b1c, 0, 1.69, 0, 0.6, 0.2, 0.59);
 part(smith, gold, 0, 0.82, 0.32, 0.58, 0.58, 0.1);
 part(smith, gold, 0.55, 1, 0, 0.1, 1, 0.1);
 part(smith, stone, 0.55, 1.55, 0, 0.58, 0.28, 0.29);
-part(tide, 0x19747a, 0, -0.4, 0, 6, 0.8, 16);
+sea(tide,0,0,6,16);
 for (let i = 0; i < 23; i++)
   part(tide, "#82dcc6", (i % 5) - 2, 0.01, i * 0.68 - 7.5, 0.3 + rand(), 0.02, 0.05);
+assemble(smith,"smith");
+assemble(cage,"bars");
+cage.add(lock);
+assemble(tide,"foam");
 const trail = part(hero.root, "#8fffe3", 0, 0.06, -0.55, 0.42, 0.04, 1.15, gem);
 trail.visible = false;
 let viewTime = 0, dash = 0, recovery = 0, dx = 0, dz = 0;
@@ -385,11 +732,45 @@ function dodge() {
 $("dodge").onclick = dodge;
 function dashLabel() {
   const label = recovery > 0 ? Math.ceil(recovery) + " s" : "Esquiva";
-  if ($("dodge").textContent !== label) $("dodge").textContent = label;
+  if ($("dodgeText").textContent !== label) {
+    $("dodge").classList.toggle("wait",recovery>0);
+    $("dodgeText").textContent=label;
+  }
+}
+// Ciclo fixo de elementos reutilizados para os acertos da campanha.
+const numbersPool=Array.from({length:4},()=>{
+  const el=document.createElement("b");
+  $("floats").append(el);
+  return el;
+});
+const screenPoint=new T.Vector3();
+let nextNumber=0;
+function showDamage(m,damage) {
+  if(reduced.matches || !Element.prototype.animate) return;
+  screenPoint.copy(m.p);
+  screenPoint.y+=2.6*m.root.scale.y;
+  screenPoint.project(cam);
+  const el=numbersPool[nextNumber++%numbersPool.length];
+  el.textContent="−"+damage;
+  el.style.left=(screenPoint.x+1)*50+"%";
+  el.style.top=(1-screenPoint.y)*50+"%";
+  for (const a of el.getAnimations()) a.cancel();
+  el.animate([
+    {transform:"translate(-50%,-10px) scale(.9)",opacity:1},
+    {transform:"translate(-50%,-36px)",opacity:1,offset:.6},
+    {transform:"translate(-50%,-55px)",opacity:0}
+  ],{duration:740,easing:"ease-out"});
+}
+function healthMeter(m) {
+  m.meter=group(0,2.58,0,m.root);
+  part(m.meter,"#1c0e14",0,0,0,1.27,.137,.028);
+  m.bar=part(m.meter,"#ff7052",0,0,.028,1.15,.075,.023);
 }
 function warning(m) {
+  healthMeter(m);
   m.wind = 0;
-  m.zone = part(m.root, "#ff8454", 0, 0.05, 0, 1.65, 0.025, 1.65, warningRing);
+  const radius=1.65/m.root.scale.x;
+  m.zone=part(m.root,"#ff6e3b",0,.07,0,radius,1,radius,warningRing);
   m.zone.visible = false;
 }
 const warningRing = new T.RingGeometry(0.92, 1, 32).rotateX(-Math.PI / 2);
@@ -450,13 +831,22 @@ function localStorageSafeWeapon() {
 const plate = part(hero.body, gold, 0, 1, 0.25, 0.55, 0.42, 0.09);
 part(hero.body, gold, 0, 1.56, 0.27, 0.05, 0.33, 0.035);
 part(hero.body, fire, 0, 1, 0.32, 0.08, 0.14, 0.055, gem);
+// Um único rastro acompanha o braço, sem criar objetos a cada golpe.
+const arc = new T.Mesh(
+  new T.RingGeometry(1.38,1.55,24,1,-.04,1.88).rotateX(-Math.PI/2).rotateY(Math.PI),
+  new T.MeshBasicMaterial({ color:0xffdf9b, transparent:true,depthWrite:false,side:T.DoubleSide })
+);
+hero.root.add(arc);
+arc.position.set(-.24,.98,.21);
 const blade = hero.arm.children[1];
+const heroRing = part(hero.root, "#ffce69", 0,.046,0,.75,1,.75,halo);
+heroRing.material = new T.MeshBasicMaterial({ color:0xffce69,transparent:true,opacity:0.75,depthWrite:false });
 const steel = blade.material;
 const emerald = new T.MeshBasicMaterial({ color: 0x85ffdc });
 const violet = new T.MeshBasicMaterial({ color: 0xd6a4ff });
 function equipVisual() {
   blade.material = [steel, mats[fire], emerald, violet][save.weapon];
-  blade.scale.z = 1.38 + save.weapon * 0.18;
+  blade.scale.z = 0.98 + save.weapon * 0.18;
   plate.visible = save.armor !== 0;
   plate.material = save.armor === 7 ? violet : save.armor === 5 ? emerald : mats[gold];
 }
@@ -538,25 +928,30 @@ function spawnMarsh() {
         part(m.body, 0x8c2321, 0, 1, -0.31, 0.86, 1.55, 0.12);
       }
     }
-    m.bar = part(m.root, "#ff714c", 0, 2.52, 0, 1.15, 0.09, 0.09);
+
+    if (id<2) assemble(m.body,"hound");
+    else assemble(m.arm,"lance");
+    if (id===4) assemble(m.body,"captain");
     warning(m);
     mobs.push(m);
   });
 }
 function ui() {
   $("level").textContent = level();
+  $("level").parentElement.setAttribute("aria-label","Nível "+level());
   $("hp").style.width = hero.hp + "%";
-  $("stats").textContent = hero.hp + " PV · " + coins() + " moedas";
-  $("heal").textContent = "Curar " + save.potions;
+  $("stats").textContent = hero.hp + " / 100 PV";
+  $("coins").textContent = coins().toLocaleString("pt-BR");
+  $("heroName").dataset.lv=level();
+  $("hud").classList.toggle("critical",hero.hp<=25);
+  $("healText").textContent = "Curar " + save.potions;
+  $("heal").classList.toggle("wait", !duo.active && save.potions===0);
   $("chapter").textContent = save.win
-    ? "◆ VÁRZEA DAS CORRENTES"
-    : "◆ A ÚLTIMA BADALADA";
-  $("xp").textContent =
-    xp() +
-    " XP · " +
-    (level() === 4
-      ? "Nível máximo"
-      : [0, 130, 250, 430][level()] + " para subir");
+    ? "VÁRZEA DAS CORRENTES"
+    : "A ÚLTIMA BADALADA";
+  const stops=[0,130,250,430], base=stops[level()-1], next=stops[level()];
+  $("xpFill").style.width=(next?100*(xp()-base)/(next-base):100)+"%";
+  $("xp").textContent=next?xp()+" / "+next+" XP":xp()+" XP · Nível máximo";
   $("goal").textContent = save.win
     ? save.fallen.length === 5
       ? save.guardians ? "Guardião vencido · Repetir no sino" : "Entre na arena pelo altar ou sino"
@@ -566,10 +961,10 @@ function ui() {
       : !save.rescued ? "Solte Iara junto ao guincho"
       : !save.rune ? "Escolha uma runa com Iara na praça" : "Volte ao sino e toque";
   $("use").hidden = save.kills < 3 || (save.win && hero.p.distanceTo(smith.position) > 2.5);
-  $("use").textContent = !save.rescued ? "Soltar Iara" : !save.rune || save.win ? "Runas" : "Sino";
+  $("action").textContent = !save.rescued ? "Soltar Iara" : !save.rune || save.win ? "Runas" : "Sino";
   $("rune").textContent = save.rune ? "◇ " + save.rune : "";
   if (save.win && !save.rune) $("goal").textContent = "Visite Iara na praça para obter sua runa";
-  $("boss").hidden = true;
+  $("bossPanel").hidden = $("boss").hidden = true;
   gate.visible = gateReady();
   if (fight.active) { fight.signature=null; bossHud(); }
   $("reset").hidden = !(save.kills || save.win || save.duoKills);
@@ -695,6 +1090,7 @@ $("rotate").onclick = () => (angle += Math.PI / 2);
 onkeydown = (e) => {
   if (!running || e.repeat || $("room").open || $("forge").open || viewTime) return;
   if (duo.active && e.code === "KeyI") return;
+  if (e.code === "Space") e.preventDefault();
   if (e.code === "KeyI") {
     if ($("bag").open) $("bag").close();
     else $("openBag").click();
@@ -718,8 +1114,8 @@ pad.onpointerdown = (e) => {
 pad.onpointermove = (e) => {
   if (!pad.hasPointerCapture(e.pointerId)) return;
   let b = pad.getBoundingClientRect(),
-    x = e.clientX - b.left - 54,
-    y = e.clientY - b.top - 54,
+    x = (e.clientX-b.left)*108/b.width-54,
+    y = (e.clientY-b.top)*108/b.height-54,
     l = Math.max(36, Math.hypot(x, y));
   stick = [x / l, y / l];
   $("nub").style.transform =
@@ -756,7 +1152,7 @@ function valid(x, z) {
     Math.abs(z) < ((x > 6 && x < 15) || (x > 23 && x < 30) ? 1.75 : 5.2) &&
     Math.hypot(x + 3, z) > 1.95 &&
     (duo.active || (Math.hypot(x - smith.position.x, z - smith.position.z) > (save.rescued ? 0.7 : 1.25))) &&
-    ![-8, 5, 16, 23].some(
+    !torches.some(
       (a) => Math.abs(x - a) < 0.78 && Math.abs(Math.abs(z) - 4) < 0.78,
     )
   );
@@ -774,7 +1170,9 @@ function move(a, x, z, step, t) {
     (o, i) => (o.rotation.x = Math.sin(t * 12 + i * Math.PI) * 0.55),
   );
 }
-const arrow = part(scene, fire, 0, 0, 0, 0.25, 0.55, 0.25, cone);
+const arrow = group();
+part(arrow,fire,0,.07,0,.2,.31,.2,gem);
+part(arrow,fire,0,.49,0,.117,.22,.117,cone);
 arrow.rotation.z = Math.PI;
 function tick(dt, t) {
   timer -= dt;
@@ -790,7 +1188,7 @@ function tick(dt, t) {
     const hidden = save.kills < 3 || (save.win && !atSmith && !access);
     if ($("use").hidden !== hidden) $("use").hidden = hidden;
     const action = access ? "Guardião" : !save.rescued ? "Soltar Iara" : atSmith || !save.rune ? "Runas" : "Sino";
-    if ($("use").textContent !== action) $("use").textContent = action;
+    if ($("action").textContent !== action) $("action").textContent = action;
   }
   recovery = Math.max(0, recovery - dt);
   runeWait = Math.max(0, runeWait - dt);
@@ -819,12 +1217,14 @@ function tick(dt, t) {
       .sort((a, b) => a.p.distanceTo(p) - b.p.distanceTo(p))[0];
     if (m && m.p.distanceTo(p) < 2.75) {
       hero.root.rotation.y = Math.atan2(m.p.x - p.x, m.p.z - p.z);
+      const previousHealth=m.hp;
       const rear = m === guardian && fight.exposed > 0 &&
         (p.x-m.p.x)*Math.sin(m.root.rotation.y)+(p.z-m.p.z)*Math.cos(m.root.rotation.y)<0;
       m.hp -= Math.floor((gear[save.weapon][2] + (level() - 1) * 2) * (rear ? 1.25 : 1));
       runeHit(m);
+      showDamage(m,previousHealth-m.hp);
       if (m.bar)
-        m.bar.scale.x = (1.15 * Math.max(0, m.hp)) / encounters[m.id][3];
+        m.bar.scale.x = (1.15 * Math.max(0, m.hp)) / (m.id===undefined?60:encounters[m.id][3]);
       m.body.rotation.x = -0.45;
       if (m.hp <= 0 && m !== guardian) {
         scene.remove(m.root);
@@ -882,7 +1282,7 @@ function tick(dt, t) {
   arrow.visible = save.fallen.length < 5 || !save.rune || (gateReady() && !save.guardians);
   arrow.position.copy(dest);
   arrow.position.y =
-    (save.kills === 3 && !save.win ? 5.3 : 3.2) + Math.sin(t * 3) * 0.13;
+    (dest===bell.position ? 5.3 : 3.6) + Math.sin(t * 3) * 0.13;
   if (dest.distanceTo(p) > 5) {
     arrow.position.copy(dest).sub(p).normalize().multiplyScalar(3).add(p);
     arrow.position.y = 1.2 + Math.sin(t * 4) * 0.2;
@@ -904,22 +1304,27 @@ const altar = beacon(chamber, 0, 0);
 gate.visible = chamber.visible = guardian.root.visible = false;
 const circle = new T.CylinderGeometry(1, 1, 1, 64);
 part(chamber, 0x254548, 0, -0.53, 0, 8.35, 1, 8.35, circle);
+const trimRing = new T.RingGeometry(0.984,1,64).rotateX(-Math.PI / 2);
 for (const radius of [2.8, 5.5, 7.85])
-  part(chamber, gold, 0, 0, 0, radius, 1, radius,
-    new T.RingGeometry(0.984, 1, 64).rotateX(-Math.PI / 2));
+  part(chamber, gold, 0, 0.009, 0, radius, 1, radius,
+    trimRing);
 for (let i = 0; i < 24; i++) {
   const a = i * Math.PI / 12, rim = group(8 * Math.sin(a), 0, 8 * Math.cos(a), chamber);
   rim.rotation.y = a;
   part(rim, stone, 0, 0.17, 0, 2, 0.45, 0.52);
   part(rim, i % 3 ? gold : seaGreen, 0, 0.43, 0, 0.18, 0.06, 0.55);
+  for(const block of [...rim.children]) chamber.attach(block);
+  chamber.remove(rim);
 }
 // Correntes de amarração e quebra-mar ao redor da câmara.
-part(chamber,0x123a43,0,-1.45,0,26,0.12,26,circle);
+sea(chamber,0,-1.4,88,88);
+paving(chamber,0,0,16,16,true);
 const linkGeo = new T.TorusGeometry(0.34,0.085,5,10);
 for (let i=0;i<8;i++) {
   const mooring=group(0,0,0,chamber);
   mooring.rotation.y=(i+0.5)*Math.PI/4;
   pillar(mooring,0,11,1.85);
+  glow(centerX+11*Math.sin(mooring.rotation.y),2.45,11*Math.cos(mooring.rotation.y),3.7,0x2ffff7,.66);
   part(mooring,gold,0,1.98,11,0.58,0.18,0.58,round);
   part(mooring,seaGreen,0,2.45,11,0.23,0.64,0.23,gem);
   for (let j=0;j<5;j++) {
@@ -927,19 +1332,23 @@ for (let i=0;i<8;i++) {
     chain.rotation.set(Math.PI/2-0.12*j,0,0);
     if (j%2) chain.rotateY(Math.PI/2);
   }
-  for (let j=0;j<3;j++)
-    part(mooring,0x287074,j*1.3-1,-1.37,9.4+j*1.1,1.35,0.04,0.09);
+  for(const block of [...mooring.children]) chamber.attach(block);
+  chamber.remove(mooring);
 }
 const columns = [[0,-4],[-3.3,2.2],[3.3,2.2]].map(([x,z]) => {
   const g = group(x,0,z,chamber);
   pillar(g,0,0,2);
+  shadow(g,2.7,2.5);
+  part(g,seaGreen,0,2.04,0,.28,.05,.28,round);
   part(g,gold,0,1.5,0,0.92,0.16,0.92);
   return g;
 });
+const wheel=new T.TorusGeometry(1,.13,6,14);
 const valves = [-6.4,6.4].map(x => {
   const g = group(x,0,0,chamber);
+  shadow(g,2.4,2);
   part(g,stone,0,0.48,0,0.33,1,0.33,round);
-  part(g,seaGreen,0,1.14,0,0.62,0.62,0.62,new T.TorusGeometry(1,0.13,6,14));
+  part(g,seaGreen,0,1.14,0,0.62,0.62,0.62,wheel);
   for (let i=0;i<3;i++) part(g,gold,0,1.14,0,1.15,0.09,0.1).rotation.z = i*Math.PI/3;
   return g;
 });
@@ -951,6 +1360,13 @@ for (let i=-2;i<=2;i++) part(guardian.body,gold,i*0.21,2,0,0.13,0.8-Math.abs(i)*
 part(guardian.arm,gold,0,0,0.92,0.16,0.17,2);
 part(guardian.arm,stone,0,0,1.73,1.28,0.21,0.2);
 for (let s of [-1,1]) part(guardian.arm,gold,s*0.61,0,1.62,0.23,0.25,0.61).rotation.y=-s*0.5;
+for(const g of columns) assemble(g,"column");
+for(const g of valves) assemble(g,"valve");
+assemble(altar,"beacon");
+assemble(chamber,"floor");
+assemble(guardian.arm,"anchor");
+assemble(guardian.body,"crown");
+const particles=lanterns();
 const warningArea = group();
 const fan = part(warningArea,"#ff7d45",0,0.09,0,3.5,1,3.5,
   new T.CircleGeometry(1,36,0,Math.PI).rotateX(-Math.PI/2).rotateY(Math.PI));
@@ -1048,16 +1464,18 @@ function bossHud() {
   const signature=[fight.phase,won,!!fight.turn,fight.wet,fight.exposed>0,Math.ceil(fight.rise),!!closeValve(),guardian.hp].join("|");
   if (fight.signature===signature) return;
   fight.signature=signature;
-  $("chapter").textContent=won ? "◆ ECLUSA LIBERTA" : "◆ GUARDIÃO · FASE "+fight.phase;
+  $("chapter").textContent=won ? "ECLUSA LIBERTA" :
+    ["","I · A ÂNCORA","II · A MARÉ","III · INVESTIDA"][fight.phase];
   $("goal").textContent=won ? "Volte pelo altar central" :
     fight.turn ? "Girando válvula…" : fight.wet ? "Gire uma válvula lateral" :
     fight.exposed>0 ? "Costas expostas · +25%" :
     fight.phase===2 ? "Maré em "+Math.ceil(fight.rise)+" s" :
     fight.phase===3 ? "Atraia a carga até um pilar" : "Evite a varredura";
-  $("boss").hidden=won;
+  $("bossPanel").hidden=$("boss").hidden=won;
+  $("bossLife").textContent=(won?0:Math.max(1,Math.floor(guardian.hp*100/maxLife)))+"%";
   $("boss").value=Math.max(0,guardian.hp);
   $("use").hidden=!(won || closeValve());
-  $("use").textContent=won ? "Voltar" : "Válvula";
+  $("action").textContent=won ? "Voltar" : "Válvula";
 }
 function chamberTick(dt,t) {
   const f=fight, p=hero.p, b=bossPos;
@@ -1154,7 +1572,8 @@ function chamberTick(dt,t) {
 }
 
 function resize() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  // Limite de pixels em telas de alta densidade.
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.5,Math.sqrt(2600000/(innerWidth*innerHeight))));
   renderer.setSize(innerWidth, innerHeight);
 }
 onresize = resize;
@@ -1164,7 +1583,7 @@ function frame(ms) {
   let t = ms / 1000,
     dt = Math.min(0.05, t - last);
   last = t;
-  lock.rotation.y = t * 3;
+  lock.rotation.y = reduced.matches ? 0 : t * 3;
   if (viewTime > 0 && running && !duo.active && !$("room").open && !$("bag").open) {
     viewTime = Math.max(0, viewTime - dt);
     tide.position.y = -0.97 + 1.66 * Math.min(1, viewTime / 2);
@@ -1174,7 +1593,7 @@ function frame(ms) {
   else if (running && !$("bag").open && !$("room").open) tick(dt, t);
   else arrow.visible = false;
   let aspect = innerWidth / innerHeight,
-    h = fight.active ? Math.max(8.2, 8.8 / aspect) : running ? Math.max(6, 5 / aspect) : Math.max(5, 4 / aspect);
+    h = fight.active ? Math.max(8.8, 8.8 / aspect) : running ? Math.max(5.75, 4.8 / aspect) : Math.max(4.55, 3.75 / aspect);
   cam.left = -h * aspect;
   cam.right = h * aspect;
   cam.top = h;
@@ -1182,14 +1601,31 @@ function frame(ms) {
   cam.updateProjectionMatrix();
   let center = running
     ? hero.p.clone()
-    : new T.Vector3(aspect > 1 ? -5.4 : -2, 1, 0);
-  if (fight.active) center.set(centerX, 0.6, 0);
+    : new T.Vector3(aspect > 1 ? -6.1 : -2, aspect > 1 ? 1.65 : -.9, 0);
+  if (fight.active) center.set(centerX, 0.25, 0);
   if (viewTime && running && !duo.active)
     center.lerp(tide.position, Math.min(1, (3 - viewTime) * 2, viewTime * 2));
+  const orbit = angle + (!running && !reduced.matches ? Math.sin(t*.18)*.095 : 0);
   cam.position
-    .set(30 * Math.sin(angle), running ? 29 : 16, 30 * Math.cos(angle))
+    .set(30 * Math.sin(orbit), running ? 29 : 16, 30 * Math.cos(orbit))
     .add(center);
   cam.lookAt(center);
+  cullStreet(orbit);
+  seaMaterial.uniforms.time.value=reduced.matches ? 0 : t;
+  particles.px.value=renderer.domElement.height/(2*h);
+  particles.arena.value=Number(fight.active);
+  heroRing.visible=running;
+  const swing=duo.active ? hero.cd : cool;
+  arc.visible=running && !reduced.matches && swing>.18 && !trail.visible;
+  if (arc.visible) {
+    arc.rotation.y=(swing-.18)*4-.37;
+    arc.material.opacity=Math.min(.74,(swing-.18)*3.4);
+  }
+  for(const m of duo.active ? duo.foes : mobs) {
+    if (!m.meter || m.hp<=0) continue;
+    m.meter.quaternion.copy(m.root.quaternion).invert().multiply(cam.quaternion);
+    m.bar.position.x=(m.bar.scale.x-1.15)*.5;
+  }
   renderer.render(scene, cam);
   requestAnimationFrame(frame);
 }
@@ -1471,15 +1907,16 @@ function beginDuo(l) {
       a.root.scale.setScalar(1.32);
       part(a.body, gold, 0, 2, 0.02, 0.51, 0.22, 0.51, round);
     }
-    a.bar = part(a.root, "#ff714c", 0, 2.5, 0, 1.1, 0.08, 0.09);
+    healthMeter(a);
     return a;
   });
   $("menu").hidden = true;
   $("group").hidden = $("openBag").hidden = $("use").hidden = true;
   $("dodge").hidden = $("rune").hidden = true;
   cage.visible = smith.visible = trail.visible = false;
-  $("home").textContent = "Sair da dupla";
-  $("hint").textContent = "WASD ou clique · Espaço ataca · Q cura · R gira";
+  $("homeText").textContent = $("home").title = "Sair da dupla";
+  $("home").classList.add("exit");
+  $("hint").textContent = "WASD ou clique para mover · R para girar";
   $("ally").hidden = false;
   duoHud();
   say("Dupla conectada! Siga a ponte com seu aliado.");
@@ -1498,7 +1935,9 @@ function leaveDuo(msg) {
   $("dodge").hidden = $("rune").hidden = false;
   smith.visible = true;
   updateStory();
-  $("home").textContent = "☰";
+  $("homeText").textContent="Menu";
+  $("home").title="Menu (Esc)";
+  $("home").classList.remove("exit");
   $("group").hidden = $("openBag").hidden = false;
   $("ally").hidden = true;
   $("hint").textContent = hint;
@@ -1509,7 +1948,7 @@ function duoHud() {
   ui();
   $("use").hidden = true;
   $("chapter").textContent =
-    duo.paid === 3 ? "◆ PONTE PROTEGIDA" : "◆ A GUARDA DA PONTE";
+    duo.paid === 3 ? "PONTE PROTEGIDA" : "A GUARDA DA PONTE";
   $("goal").textContent =
     duo.paid === 3
       ? "Use Sair da dupla · +90 XP · +75 moedas"
@@ -1519,7 +1958,8 @@ function duoHud() {
     " · Aliado " +
     duo.friend.hp +
     " PV";
-  $("heal").textContent =
+  $("heal").classList.toggle("wait",hero.rest>0);
+  $("healText").textContent =
     hero.rest > 0 ? "Cura " + Math.ceil(hero.rest) + "s" : "Curar";
 }
 function rewardDuo() {
@@ -1678,7 +2118,7 @@ function duoFrame(dt, t) {
   for (const a of duo.players) a.arm.rotation.y = Math.max(0, a.cd - 0.12) * 5;
   for (const m of duo.foes) {
     m.root.visible = m.hp > 0;
-    m.bar.scale.x = (1.1 * m.hp) / m.max;
+    m.bar.scale.x = (1.15 * m.hp) / m.max;
     m.arm.rotation.x = -Math.max(0, m.cd - 0.8) * 3;
   }
   const [dest, d] = nearest(hero, duo.foes);
