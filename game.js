@@ -258,6 +258,7 @@ const hero = actor(),
   key = "sinos-abismo.cp01",
   fresh = () => ({
     kills: 0,
+    guardians: 0,
     rescued: false,
     rune: "",
     win: false,
@@ -347,6 +348,11 @@ function runeHit(m) {
   hits = 0;
   if (runeWait > 0) return;
   if (save.rune === "Impacto") {
+    if (m === guardian) {
+      m.hp -= 10;
+      runeWait = 6;
+      return;
+    }
     if (m.hp <= 0) return;
     m.wind = 0;
     m.cd = 1.6;
@@ -402,6 +408,7 @@ const gear = [
   ["Gibão de couro", "armor", 0],
   ["Cota de junco", "armor", 3],
   ["Couraça do capitão", "armor", 6],
+  ["Peitoral da Âncora", "armor", 8],
 ];
 const encounters = [
   [31, -1, "Cão de lodo", 80, 5],
@@ -418,6 +425,7 @@ const xp = () =>
 const level = () =>
   1 + Number(xp() >= 130) + Number(xp() >= 250) + Number(xp() >= 430);
 const coins = () =>
+  save.guardians * 300 +
   save.duoKills * 25 +
   save.kills * 25 +
   Number(save.win) * 100 +
@@ -429,6 +437,7 @@ const owned = () => [
   ...(save.rescued ? [1] : []),
   ...save.fallen.map((i) => encounters[i][4]).filter((i) => i !== null),
   ...(save.fallen.length === 5 ? [3] : []),
+  ...(save.guardians ? [7] : []),
 ];
 if (save.win && !localStorageSafeWeapon()) save.weapon = 1;
 function localStorageSafeWeapon() {
@@ -449,9 +458,10 @@ function equipVisual() {
   blade.material = [steel, mats[fire], emerald, violet][save.weapon];
   blade.scale.z = 1.38 + save.weapon * 0.18;
   plate.visible = save.armor !== 0;
-  plate.material = save.armor === 5 ? emerald : mats[gold];
+  plate.material = save.armor === 7 ? violet : save.armor === 5 ? emerald : mats[gold];
 }
 function showGear() {
+  $("loot").textContent = save.guardians ? "Bronze × " + save.guardians + " · Molde da Eclusa" : "";
   $("power").textContent =
     "Ataque " +
     gear[save.weapon][2] +
@@ -549,7 +559,7 @@ function ui() {
       : [0, 130, 250, 430][level()] + " para subir");
   $("goal").textContent = save.win
     ? save.fallen.length === 5
-      ? "Eclusa livre · Confira a mochila"
+      ? save.guardians ? "Guardião vencido · Repetir no sino" : "Entre na arena pelo altar ou sino"
       : "Limpe a Várzea · " + save.fallen.length + "/5"
     : save.kills < 3
       ? "Derrote os afogados · " + save.kills + "/3"
@@ -559,6 +569,9 @@ function ui() {
   $("use").textContent = !save.rescued ? "Soltar Iara" : !save.rune || save.win ? "Runas" : "Sino";
   $("rune").textContent = save.rune ? "◇ " + save.rune : "";
   if (save.win && !save.rune) $("goal").textContent = "Visite Iara na praça para obter sua runa";
+  $("boss").hidden = true;
+  gate.visible = gateReady();
+  if (fight.active) { fight.signature=null; bossHud(); }
   $("reset").hidden = !(save.kills || save.win || save.duoKills);
 }
 function start(reset) {
@@ -590,7 +603,7 @@ function start(reset) {
   say(
     save.win && !save.rune ? "Iara espera por você ao lado do sino" : save.win
       ? save.fallen.length === 5
-        ? "A Várzea está segura"
+        ? "Atalho para o Guardião junto ao sino"
         : "Cruze as duas pontes até a Várzea"
       : save.kills === 3
         ? save.rescued ? "Volte à praça" : "Liberte Iara depois da ponte"
@@ -614,6 +627,10 @@ $("home").onclick = () => {
     return;
   }
   clear();
+  if (fight.active) {
+    if (fight.state !== "won" && !confirm("Abandonar a luta e reiniciar o Guardião?")) return;
+    exitChamber("");
+  }
   running = false;
   $("menu").hidden = false;
   $("hud").hidden = true;
@@ -638,6 +655,12 @@ function nearWorkshop() {
 }
 function ring() {
   if (duo.active) return;
+  if (fight.active) return chamberAction();
+  if (byGate() && !nearWorkshop() && save.rune) {
+    clear();
+    if (confirm("Enfrentar o Guardião? Equipe a Lâmina da Eclusa na mochila e leve poções.")) enterChamber();
+    return;
+  }
   if (save.kills !== 3 || viewTime) return;
   if (!save.rescued) {
     if (hero.p.distanceTo(cage.position) > 2.8) return say("Aproxime-se da gaiola");
@@ -726,6 +749,7 @@ renderer.domElement.onpointerdown = (e) => {
   }
 };
 function valid(x, z) {
+  if (fight.active) return Math.hypot(x-centerX,z)<7.5 && !pillarAt(x,z);
   return (
     x > -8.5 &&
     x < (save.win ? 45.2 : 22.5) &&
@@ -760,11 +784,14 @@ function tick(dt, t) {
     c = Math.cos(angle),
     s = Math.sin(angle),
     p = hero.p;
-  const atSmith = nearWorkshop();
-  const hidden = save.kills < 3 || (save.win && !atSmith);
-  if ($("use").hidden !== hidden) $("use").hidden = hidden;
-  const action = !save.rescued ? "Soltar Iara" : atSmith || !save.rune ? "Runas" : "Sino";
-  if ($("use").textContent !== action) $("use").textContent = action;
+  if (!fight.active) {
+    const atSmith = nearWorkshop();
+    const access = byGate() && !atSmith && save.rune;
+    const hidden = save.kills < 3 || (save.win && !atSmith && !access);
+    if ($("use").hidden !== hidden) $("use").hidden = hidden;
+    const action = access ? "Guardião" : !save.rescued ? "Soltar Iara" : atSmith || !save.rune ? "Runas" : "Sino";
+    if ($("use").textContent !== action) $("use").textContent = action;
+  }
   recovery = Math.max(0, recovery - dt);
   runeWait = Math.max(0, runeWait - dt);
   dashLabel();
@@ -792,12 +819,14 @@ function tick(dt, t) {
       .sort((a, b) => a.p.distanceTo(p) - b.p.distanceTo(p))[0];
     if (m && m.p.distanceTo(p) < 2.75) {
       hero.root.rotation.y = Math.atan2(m.p.x - p.x, m.p.z - p.z);
-      m.hp -= gear[save.weapon][2] + (level() - 1) * 2;
+      const rear = m === guardian && fight.exposed > 0 &&
+        (p.x-m.p.x)*Math.sin(m.root.rotation.y)+(p.z-m.p.z)*Math.cos(m.root.rotation.y)<0;
+      m.hp -= Math.floor((gear[save.weapon][2] + (level() - 1) * 2) * (rear ? 1.25 : 1));
       runeHit(m);
       if (m.bar)
         m.bar.scale.x = (1.15 * Math.max(0, m.hp)) / encounters[m.id][3];
       m.body.rotation.x = -0.45;
-      if (m.hp <= 0) {
+      if (m.hp <= 0 && m !== guardian) {
         scene.remove(m.root);
         if (m.id !== undefined) {
           save.fallen.push(m.id);
@@ -817,6 +846,7 @@ function tick(dt, t) {
       }
     }
   }
+  if (fight.active) return chamberTick(dt,t);
   for (let m of mobs) {
     if (m.hp <= 0) continue;
     let dist = m.p.distanceTo(p);
@@ -848,7 +878,8 @@ function tick(dt, t) {
   }
   let dest = save.rescued && !save.rune ? smith.position :
     mobs.find((m) => m.hp > 0)?.p || (save.rescued ? bell.position : cage.position);
-  arrow.visible = save.fallen.length < 5 || !save.rune;
+  if (gateReady() && save.rune) dest = p.x < 10 ? bell.position : gate.position;
+  arrow.visible = save.fallen.length < 5 || !save.rune || (gateReady() && !save.guardians);
   arrow.position.copy(dest);
   arrow.position.y =
     (save.kills === 3 && !save.win ? 5.3 : 3.2) + Math.sin(t * 3) * 0.13;
@@ -857,13 +888,277 @@ function tick(dt, t) {
     arrow.position.y = 1.2 + Math.sin(t * 4) * 0.2;
   }
 }
+// CP04B • A câmara da âncora fica separada da estrada e da sala P2P.
+const centerX = 66, chamber = group(centerX, 0, 0), gate = group(44, 0, 0);
+const fight = { active: false }, guardian = actor(true);
+const maxLife = 6000, seaGreen = "#65fada";
+function beacon(parent, x, z) {
+  const g = group(x, 0, z, parent);
+  part(g, gold, 0, 0.09, 0, 1, 0.16, 1, round);
+  part(g, dark, 0, 0.2, 0, 0.83, 0.12, 0.83, round);
+  part(g, seaGreen, 0, 0.92, 0, 0.32, 0.54, 0.32, gem);
+  return g;
+}
+beacon(gate, 0, 0);
+const altar = beacon(chamber, 0, 0);
+gate.visible = chamber.visible = guardian.root.visible = false;
+const circle = new T.CylinderGeometry(1, 1, 1, 64);
+part(chamber, 0x254548, 0, -0.53, 0, 8.35, 1, 8.35, circle);
+for (const radius of [2.8, 5.5, 7.85])
+  part(chamber, gold, 0, 0, 0, radius, 1, radius,
+    new T.RingGeometry(0.984, 1, 64).rotateX(-Math.PI / 2));
+for (let i = 0; i < 24; i++) {
+  const a = i * Math.PI / 12, rim = group(8 * Math.sin(a), 0, 8 * Math.cos(a), chamber);
+  rim.rotation.y = a;
+  part(rim, stone, 0, 0.17, 0, 2, 0.45, 0.52);
+  part(rim, i % 3 ? gold : seaGreen, 0, 0.43, 0, 0.18, 0.06, 0.55);
+}
+// Correntes de amarração e quebra-mar ao redor da câmara.
+part(chamber,0x123a43,0,-1.45,0,26,0.12,26,circle);
+const linkGeo = new T.TorusGeometry(0.34,0.085,5,10);
+for (let i=0;i<8;i++) {
+  const mooring=group(0,0,0,chamber);
+  mooring.rotation.y=(i+0.5)*Math.PI/4;
+  pillar(mooring,0,11,1.85);
+  part(mooring,gold,0,1.98,11,0.58,0.18,0.58,round);
+  part(mooring,seaGreen,0,2.45,11,0.23,0.64,0.23,gem);
+  for (let j=0;j<5;j++) {
+    const chain=part(mooring,j%2 ? gold : edge,0,0.2+j*j*0.05,8.36+j*0.57,0.72,1.35,1,linkGeo);
+    chain.rotation.set(Math.PI/2-0.12*j,0,0);
+    if (j%2) chain.rotateY(Math.PI/2);
+  }
+  for (let j=0;j<3;j++)
+    part(mooring,0x287074,j*1.3-1,-1.37,9.4+j*1.1,1.35,0.04,0.09);
+}
+const columns = [[0,-4],[-3.3,2.2],[3.3,2.2]].map(([x,z]) => {
+  const g = group(x,0,z,chamber);
+  pillar(g,0,0,2);
+  part(g,gold,0,1.5,0,0.92,0.16,0.92);
+  return g;
+});
+const valves = [-6.4,6.4].map(x => {
+  const g = group(x,0,0,chamber);
+  part(g,stone,0,0.48,0,0.33,1,0.33,round);
+  part(g,seaGreen,0,1.14,0,0.62,0.62,0.62,new T.TorusGeometry(1,0.13,6,14));
+  for (let i=0;i<3;i++) part(g,gold,0,1.14,0,1.15,0.09,0.1).rotation.z = i*Math.PI/3;
+  return g;
+});
+const flood = part(chamber,0x13787c,0,0.015,0,7.8,0.02,7.8,circle);
+flood.material = new T.MeshBasicMaterial({color:0x34ddce,transparent:true,opacity:0.32,depthWrite:false});
+guardian.root.scale.setScalar(1.55);
+part(guardian.body,0x772f26,0,1,-0.44,1.2,1.65,0.13);
+for (let i=-2;i<=2;i++) part(guardian.body,gold,i*0.21,2,0,0.13,0.8-Math.abs(i)*0.15,0.13,cone);
+part(guardian.arm,gold,0,0,0.92,0.16,0.17,2);
+part(guardian.arm,stone,0,0,1.73,1.28,0.21,0.2);
+for (let s of [-1,1]) part(guardian.arm,gold,s*0.61,0,1.62,0.23,0.25,0.61).rotation.y=-s*0.5;
+const warningArea = group();
+const fan = part(warningArea,"#ff7d45",0,0.09,0,3.5,1,3.5,
+  new T.CircleGeometry(1,36,0,Math.PI).rotateX(-Math.PI/2).rotateY(Math.PI));
+const strip = part(warningArea,"#ff7d45",0,0.09,7.8,2.4,0.05,15.6);
+fan.material = strip.material = new T.MeshBasicMaterial({color:0xff582b,transparent:true,opacity:0.58,depthWrite:false});
+warningArea.visible = false;
+const bossPos = guardian.p;
+function pillarAt(x,z) {
+  return columns.find(g => g.visible && Math.hypot(x-centerX-g.position.x,z-g.position.z)<0.92);
+}
+function gateReady() {
+  return save.win && save.fallen.length===5 && !duo.active && !fight.active;
+}
+function byGate() {
+  return gateReady() && (hero.p.distanceTo(gate.position)<3 || hero.p.distanceTo(bell.position)<3.5);
+}
+function resetMotion() {
+  clear();
+  dash = recovery = runeWait = hits = cool = 0;
+  victim = null;
+  trail.visible = arrow.visible = false;
+}
+function enterChamber() {
+  resetMotion();
+  Object.assign(fight,{active:true,phase:1,state:"hunt",time:1.5,revive:true,
+    shield:0,wet:false,rise:25,pulse:0,turn:0,exposed:0});
+  for (const g of columns) g.visible=true;
+  altar.visible = gate.visible = flood.visible = false;
+  chamber.visible = guardian.root.visible = true;
+  $("hud").classList.add("inArena");
+  guardian.hp = maxLife;
+  guardian.root.rotation.y = 0;
+  bossPos.set(centerX,0,-1.5);
+  mobs.push(guardian);
+  hero.p.set(centerX,0,5.5);
+  angle=0;
+  $("group").hidden = true;
+  ui();
+  say("Saia do arco vermelho ou esquive no momento do golpe");
+}
+function exitChamber(message) {
+  fight.active = false;
+  $("hud").classList.remove("inArena");
+  chamber.visible = guardian.root.visible = warningArea.visible = false;
+  mobs.splice(mobs.indexOf(guardian),1);
+  resetMotion();
+  hero.p.set(0,0,0);
+  hero.hp=100;
+  $("group").hidden=false;
+  ui();
+  say(message);
+}
+function setBossState(state,seconds) {
+  fight.state=state;
+  fight.time=seconds;
+  warningArea.visible=state==="wind";
+  guardian.arm.rotation.x=state==="wind" ? -0.82 : 0;
+}
+function defeatGuardian() {
+  if (fight.state==="won") return;
+  setBossState("won",0);
+  guardian.root.visible=flood.visible=false;
+  altar.visible=true;
+  save.guardians++;
+  persist();
+  ui();
+  say("Vitória · +300 moedas · +1 bronze · Confira a mochila");
+}
+function hurtHero(damage) {
+  if (fight.shield>0 || (damage!==5 && trail.visible)) return;
+  hero.hp -= damage===5 ? damage : damage-gear[save.armor||4][2];
+  if (hero.hp<=0) {
+    if (!fight.revive) return exitChamber("A eclusa se fechou. Tente novamente junto ao sino.");
+    fight.revive=false;
+    fight.shield=2;
+    hero.hp=50;
+    say("Último fôlego · 50 PV · proteção por 2 s");
+  }
+  ui();
+}
+function closeValve() {
+  return fight.wet && valves.find(g=>Math.hypot(hero.p.x-centerX-g.position.x,hero.p.z)<1.9);
+}
+function chamberAction() {
+  if (fight.state==="won") {
+    if (hero.p.distanceTo(chamber.position)<2.4) exitChamber("Vitória registrada · Veja a mochila");
+    else say("Aproxime-se do altar central");
+  } else if (closeValve() && !fight.turn) {
+    clear();
+    fight.turn=0.6;
+  }
+}
+function bossHud() {
+  const won=fight.state==="won";
+  const signature=[fight.phase,won,!!fight.turn,fight.wet,fight.exposed>0,Math.ceil(fight.rise),!!closeValve(),guardian.hp].join("|");
+  if (fight.signature===signature) return;
+  fight.signature=signature;
+  $("chapter").textContent=won ? "◆ ECLUSA LIBERTA" : "◆ GUARDIÃO · FASE "+fight.phase;
+  $("goal").textContent=won ? "Volte pelo altar central" :
+    fight.turn ? "Girando válvula…" : fight.wet ? "Gire uma válvula lateral" :
+    fight.exposed>0 ? "Costas expostas · +25%" :
+    fight.phase===2 ? "Maré em "+Math.ceil(fight.rise)+" s" :
+    fight.phase===3 ? "Atraia a carga até um pilar" : "Evite a varredura";
+  $("boss").hidden=won;
+  $("boss").value=Math.max(0,guardian.hp);
+  $("use").hidden=!(won || closeValve());
+  $("use").textContent=won ? "Voltar" : "Válvula";
+}
+function chamberTick(dt,t) {
+  const f=fight, p=hero.p, b=bossPos;
+  if (guardian.hp<=0) {
+    defeatGuardian();
+    arrow.visible=true;
+    arrow.position.set(centerX,2.1+0.2*Math.sin(t*4),0);
+    return;
+  }
+  f.shield=Math.max(0,f.shield-dt);
+  f.exposed=Math.max(0,f.exposed-dt);
+  const phase=guardian.hp<=1800 ? 3 : guardian.hp<=3900 ? 2 : 1;
+  if (phase!==f.phase) {
+    f.phase=phase;
+    f.wet=flood.visible=false;
+    f.turn=f.exposed=0;
+    setBossState("hunt",1.2);
+    say(phase===2 ? "A maré sobe a cada 25 s" : "Proteja-se atrás dos pilares");
+  }
+  if (phase===2) {
+    if (!f.wet && (f.rise-=dt)<=0) {
+      f.wet=flood.visible=true;
+      f.pulse=2;
+    }
+    if (f.turn && !closeValve()) f.turn=0;
+    if (f.turn && (f.turn-=dt)<=0) {
+      f.wet=flood.visible=false;
+      f.turn=0;
+      f.rise=25;
+      f.exposed=5;
+      setBossState("rest",5);
+    }
+    if (f.wet && (f.pulse-=dt)<=0) {
+      f.pulse=2;
+      hurtHero(5);
+      if (!f.active) return;
+    }
+  }
+  bossHud();
+  guardian.body.rotation.x*=0.85;
+  f.time-=dt;
+  const dist=p.distanceTo(b);
+  if (f.state==="rest") {
+    guardian.arm.rotation.x=Math.max(0,guardian.arm.rotation.x-dt*4);
+    if (f.time<=0) setBossState("hunt",0.35);
+    return;
+  }
+  if (f.state==="hunt") {
+    const a=Math.atan2(p.x-b.x,p.z-b.z);
+    guardian.root.rotation.y=a;
+    if (f.time<=0 && (phase===3 || dist<=2.85)) {
+      f.x=Math.sin(a);
+      f.z=Math.cos(a);
+      f.hit=false;
+      warningArea.position.copy(b);
+      warningArea.rotation.y=a;
+      strip.visible=phase===3;
+      fan.visible=!strip.visible;
+      setBossState("wind",phase===3 ? 1 : 1.2);
+    } else if (dist>1.65 && phase!==3) {
+      // Contornar as colunas quando a linha direta estiver fechada.
+      for (const offset of [0,0.85,-0.85,1.65,-1.65]) {
+        const x=b.x+Math.sin(a+offset)*dt*2.4, z=b.z+Math.cos(a+offset)*dt*2.4;
+        if (!pillarAt(x,z)) { b.set(x,0,z); break; }
+      }
+    }
+    return;
+  }
+  if (f.state==="wind") {
+    fan.material.opacity=0.43+0.18*Math.cos(f.time*10);
+    if (f.time>0) return;
+    if (phase===3) setBossState("charge",2);
+    else {
+      setBossState("rest",2);
+      guardian.arm.rotation.x=1.2;
+      if (dist<=3.5 && (p.x-b.x)*f.x+(p.z-b.z)*f.z>=0) hurtHero(22);
+      return;
+    }
+  }
+  if (f.state==="charge") {
+    const x=b.x+f.x*dt*11,z=b.z+f.z*dt*11;
+    const obstacle=pillarAt(x,z);
+    if (obstacle || Math.hypot(x-centerX,z)>7.4 || f.time<=0) {
+      if (obstacle) obstacle.visible=false;
+      setBossState("rest",obstacle ? 3 : 1.5);
+      return;
+    }
+    b.set(x,0,z);
+    if (!f.hit && b.distanceTo(p)<1.2) {
+      f.hit=true;
+      hurtHero(28);
+    }
+  }
+}
+
 function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.setSize(innerWidth, innerHeight);
 }
 onresize = resize;
 resize();
-ui();
 let last = 0;
 function frame(ms) {
   let t = ms / 1000,
@@ -879,7 +1174,7 @@ function frame(ms) {
   else if (running && !$("bag").open && !$("room").open) tick(dt, t);
   else arrow.visible = false;
   let aspect = innerWidth / innerHeight,
-    h = running ? Math.max(6, 5 / aspect) : Math.max(5, 4 / aspect);
+    h = fight.active ? Math.max(8.2, 8.8 / aspect) : running ? Math.max(6, 5 / aspect) : Math.max(5, 4 / aspect);
   cam.left = -h * aspect;
   cam.right = h * aspect;
   cam.top = h;
@@ -888,6 +1183,7 @@ function frame(ms) {
   let center = running
     ? hero.p.clone()
     : new T.Vector3(aspect > 1 ? -5.4 : -2, 1, 0);
+  if (fight.active) center.set(centerX, 0.6, 0);
   if (viewTime && running && !duo.active)
     center.lerp(tide.position, Math.min(1, (3 - viewTime) * 2, viewTime * 2));
   cam.position
@@ -1392,3 +1688,5 @@ function duoFrame(dt, t) {
     arrow.position.y = (d > 3 ? 1.35 : 3.9) + Math.sin(t * 3) * 0.12;
   }
 }
+
+ui();
