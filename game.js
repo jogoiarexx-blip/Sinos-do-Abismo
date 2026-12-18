@@ -258,6 +258,8 @@ const hero = actor(),
   key = "sinos-abismo.cp01",
   fresh = () => ({
     kills: 0,
+    rescued: false,
+    rune: "",
     win: false,
     potions: 3,
     fallen: [],
@@ -276,8 +278,13 @@ let save = fresh(),
   timer = 0,
   hold = false;
 try {
-  save = { ...fresh(), ...JSON.parse(localStorage.getItem(key)) };
+  const previous = localStorage.getItem(key);
+  const data = JSON.parse(previous);
+  save = { ...fresh(), ...data };
+  if (data && data.rescued === undefined && !localStorage.getItem(key + ".cp03"))
+    localStorage.setItem(key + ".cp03", previous);
 } catch {}
+if (save.win) save.rescued = true;
 function persist() {
   try {
     localStorage.setItem(key, JSON.stringify(save));
@@ -285,6 +292,103 @@ function persist() {
     say("Não foi possível salvar neste navegador.");
   }
 }
+// CP04A • O nome que a maré levou. Objetos móveis fora dos lotes estáticos.
+const cage = group(20, 0, -2.7), smith = group(), tide = group(26.5, 0, 0);
+for (const y of [0.1, 2.45]) part(cage, dark, 0, y, 0, 2, 0.16, 2);
+for (const s of [-1, 1]) {
+  for (let x = -0.9; x < 1; x += 0.45)
+    part(cage, gold, x, 1.25, s * 0.9, 0.065, 2.4, 0.065);
+  part(cage, dark, s * 0.9, 1.25, 0, 0.08, 2.4, 0.12);
+}
+const lock = part(cage, fire, 0, 1, 1, 0.2, 0.27, 0.15, gem);
+part(smith, 0x913c26, 0, 0.57, 0, 0.43, 1.12, 0.37, round);
+part(smith, 0xe6ac78, 0, 1.4, 0, 0.49, 0.5, 0.49);
+part(smith, 0x742b1c, 0, 1.69, 0, 0.6, 0.2, 0.59);
+part(smith, gold, 0, 0.82, 0.32, 0.58, 0.58, 0.1);
+part(smith, gold, 0.55, 1, 0, 0.1, 1, 0.1);
+part(smith, stone, 0.55, 1.55, 0, 0.58, 0.28, 0.29);
+part(tide, 0x19747a, 0, -0.4, 0, 6, 0.8, 16);
+for (let i = 0; i < 23; i++)
+  part(tide, "#82dcc6", (i % 5) - 2, 0.01, i * 0.68 - 7.5, 0.3 + rand(), 0.02, 0.05);
+const trail = part(hero.root, "#8fffe3", 0, 0.06, -0.55, 0.42, 0.04, 1.15, gem);
+trail.visible = false;
+let viewTime = 0, dash = 0, recovery = 0, dx = 0, dz = 0;
+let hits = 0, victim = null, runeWait = 0;
+function updateStory() {
+  cage.visible = !save.rescued;
+  if (save.rescued) smith.position.set(-1, 0, -3);
+  else smith.position.set(20, 0.2, -2.7);
+  tide.position.y = save.win ? -0.97 : 0.69;
+}
+function chooseRune(name) {
+  save.rune = name;
+  hits = 0;
+  persist();
+  $("forge").close();
+  ui();
+  say("Runa de " + name + " equipada");
+}
+$("impact").onclick = () => chooseRune("Impacto");
+$("restore").onclick = () => chooseRune("Recuperação");
+$("later").onclick = () => $("forge").close();
+function workshop() {
+  clear();
+  $("engraving").textContent = save.win
+    ? "A placa está vazia. “De quem é o outro avental?”"
+    : "“Nilo gravou estas runas. Escolha uma para sua arma.”";
+  $("forge").showModal();
+}
+function runeHit(m) {
+  if (victim !== m) {
+    victim = m;
+    hits = 0;
+  }
+  if (!save.rune || ++hits < 3) return;
+  hits = 0;
+  if (runeWait > 0) return;
+  if (save.rune === "Impacto") {
+    if (m.hp <= 0) return;
+    m.wind = 0;
+    m.cd = 1.6;
+    say("Impacto · golpe interrompido");
+  } else {
+    if (hero.hp >= 100) return;
+    const gain = Math.min(4, 100 - hero.hp);
+    hero.hp += gain;
+    say("Recuperação · +" + gain + " PV");
+    ui();
+  }
+  runeWait = 6;
+}
+function dodge() {
+  if (!running || duo.active || recovery > 0 || viewTime || document.querySelector("dialog[open]")) return;
+  const x = stick[0] + Number(!!keys.KeyD) - Number(!!keys.KeyA);
+  const z = stick[1] + Number(!!keys.KeyS) - Number(!!keys.KeyW);
+  let a = Math.atan2(x, z) + angle;
+  if (!x && !z) {
+    const [foe, dist] = nearest(hero, mobs);
+    a = foe && dist < 4 ? Math.atan2(hero.p.x - foe.p.x, hero.p.z - foe.p.z)
+      : hero.root.rotation.y;
+  }
+  dx = Math.sin(a);
+  dz = Math.cos(a);
+  target = null;
+  dash = 0.22;
+  recovery = 3;
+}
+$("dodge").onclick = dodge;
+function dashLabel() {
+  const label = recovery > 0 ? Math.ceil(recovery) + " s" : "Esquiva";
+  if ($("dodge").textContent !== label) $("dodge").textContent = label;
+}
+function warning(m) {
+  m.wind = 0;
+  m.zone = part(m.root, "#ff8454", 0, 0.05, 0, 1.65, 0.025, 1.65, warningRing);
+  m.zone.visible = false;
+}
+const warningRing = new T.RingGeometry(0.92, 1, 32).rotateX(-Math.PI / 2);
+updateStory();
+
 function say(t) {
   $("msg").textContent = t;
   timer = 3;
@@ -322,7 +426,7 @@ const coins = () =>
 const owned = () => [
   0,
   4,
-  ...(save.win ? [1] : []),
+  ...(save.rescued ? [1] : []),
   ...save.fallen.map((i) => encounters[i][4]).filter((i) => i !== null),
   ...(save.fallen.length === 5 ? [3] : []),
 ];
@@ -369,6 +473,7 @@ function showGear() {
       (slot === "armor" ? " DEF" : " ATQ");
     btn.onclick = () => {
       save[slot] = id;
+      hits = 0;
       equipVisual();
       persist();
       showGear();
@@ -424,6 +529,7 @@ function spawnMarsh() {
       }
     }
     m.bar = part(m.root, "#ff714c", 0, 2.52, 0, 1.15, 0.09, 0.09);
+    warning(m);
     mobs.push(m);
   });
 }
@@ -447,8 +553,12 @@ function ui() {
       : "Limpe a Várzea · " + save.fallen.length + "/5"
     : save.kills < 3
       ? "Derrote os afogados · " + save.kills + "/3"
-      : "Volte ao sino e use E";
-  $("use").hidden = save.kills < 3 || save.win;
+      : !save.rescued ? "Solte Iara junto ao guincho"
+      : !save.rune ? "Escolha uma runa com Iara na praça" : "Volte ao sino e toque";
+  $("use").hidden = save.kills < 3 || (save.win && hero.p.distanceTo(smith.position) > 2.5);
+  $("use").textContent = !save.rescued ? "Soltar Iara" : !save.rune || save.win ? "Runas" : "Sino";
+  $("rune").textContent = save.rune ? "◇ " + save.rune : "";
+  if (save.win && !save.rune) $("goal").textContent = "Visite Iara na praça para obter sua runa";
   $("reset").hidden = !(save.kills || save.win || save.duoKills);
 }
 function start(reset) {
@@ -456,11 +566,17 @@ function start(reset) {
     save = fresh();
     persist();
   }
+  updateStory();
+  dash = recovery = hits = runeWait = viewTime = 0;
+  victim = null;
+  trail.visible = false;
+  dashLabel();
   for (let m of mobs) scene.remove(m.root);
   mobs.length = 0;
   for (let i = save.kills; i < 3; i++) {
     let m = actor(true);
     m.p.set(12 + i * 3, 0, i - 1);
+    warning(m);
     mobs.push(m);
   }
   hero.hp = 100;
@@ -472,12 +588,12 @@ function start(reset) {
   $("hud").hidden = false;
   ui();
   say(
-    save.win
+    save.win && !save.rune ? "Iara espera por você ao lado do sino" : save.win
       ? save.fallen.length === 5
         ? "A Várzea está segura"
         : "Cruze as duas pontes até a Várzea"
       : save.kills === 3
-        ? "Aproxime-se do sino"
+        ? save.rescued ? "Volte à praça" : "Liberte Iara depois da ponte"
         : "Siga as marcas douradas até a ponte",
   );
 }
@@ -516,24 +632,45 @@ function heal() {
     ui();
   }
 }
+function nearWorkshop() {
+  const d = hero.p.distanceTo(smith.position);
+  return save.rescued && d <= 2.5 && (save.win || !save.rune || d < hero.p.distanceTo(bell.position));
+}
 function ring() {
   if (duo.active) return;
-  if (save.kills !== 3 || save.win) return;
+  if (save.kills !== 3 || viewTime) return;
+  if (!save.rescued) {
+    if (hero.p.distanceTo(cage.position) > 2.8) return say("Aproxime-se da gaiola");
+    save.rescued = true;
+    save.weapon = 1;
+    equipVisual();
+    updateStory();
+    persist();
+    ui();
+    clear();
+    say("Iara livre · Espada do Sino +1 · Encontre-me na praça!");
+    return;
+  }
+  if (nearWorkshop()) return workshop();
+  if (save.win || !save.rune) return say("Procure Iara perto do sino");
   if (hero.p.distanceTo(bell.position) > 3.4)
     return say("Chegue mais perto do sino");
+  clear();
+  if (!confirm("A maré vai baixar e o nome de Nilo será apagado da oficina. Tocar o sino?")) return;
   save.win = true;
-  save.weapon = 1;
+  viewTime = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 3;
+  if (!viewTime) updateStory();
   equipVisual();
   spawnMarsh();
   persist();
   ui();
-  say("Missão concluída! Nível " + level() + " · Espada +1 · 100 moedas");
+  say("A maré baixou · +100 moedas · Iara esqueceu o nome de Nilo");
 }
 $("heal").onclick = heal;
 $("use").onclick = ring;
 $("rotate").onclick = () => (angle += Math.PI / 2);
 onkeydown = (e) => {
-  if (!running || e.repeat || $("room").open) return;
+  if (!running || e.repeat || $("room").open || $("forge").open || viewTime) return;
   if (duo.active && e.code === "KeyI") return;
   if (e.code === "KeyI") {
     if ($("bag").open) $("bag").close();
@@ -542,6 +679,7 @@ onkeydown = (e) => {
   }
   if ($("bag").open) return;
   keys[e.code] = true;
+  if (e.key === "Shift") dodge();
   if (e.code === "KeyE") ring();
   if (e.code === "KeyQ") heal();
   if (e.code === "KeyR") $("rotate").click();
@@ -593,6 +731,7 @@ function valid(x, z) {
     x < (save.win ? 45.2 : 22.5) &&
     Math.abs(z) < ((x > 6 && x < 15) || (x > 23 && x < 30) ? 1.75 : 5.2) &&
     Math.hypot(x + 3, z) > 1.95 &&
+    (duo.active || (Math.hypot(x - smith.position.x, z - smith.position.z) > (save.rescued ? 0.7 : 1.25))) &&
     ![-8, 5, 16, 23].some(
       (a) => Math.abs(x - a) < 0.78 && Math.abs(Math.abs(z) - 4) < 0.78,
     )
@@ -615,13 +754,25 @@ const arrow = part(scene, fire, 0, 0, 0, 0.25, 0.55, 0.25, cone);
 arrow.rotation.z = Math.PI;
 function tick(dt, t) {
   timer -= dt;
-  if (timer < 0) $("msg").textContent = "";
+  if (timer < 0 && $("msg").textContent) $("msg").textContent = "";
   let x = stick[0] + +!!keys.KeyD - +!!keys.KeyA,
     z = stick[1] + +!!keys.KeyS - +!!keys.KeyW,
     c = Math.cos(angle),
     s = Math.sin(angle),
     p = hero.p;
-  if (x || z) {
+  const atSmith = nearWorkshop();
+  const hidden = save.kills < 3 || (save.win && !atSmith);
+  if ($("use").hidden !== hidden) $("use").hidden = hidden;
+  const action = !save.rescued ? "Soltar Iara" : atSmith || !save.rune ? "Runas" : "Sino";
+  if ($("use").textContent !== action) $("use").textContent = action;
+  recovery = Math.max(0, recovery - dt);
+  runeWait = Math.max(0, runeWait - dt);
+  dashLabel();
+  trail.visible = dash > 0;
+  if (dash > 0) {
+    move(hero, dx, dz, Math.min(dt, dash) * 10, t);
+    dash = Math.max(0, dash - dt);
+  } else if (x || z) {
     target = null;
     move(hero, x * c + z * s, z * c - x * s, dt * 5, t);
   } else if (target) {
@@ -634,7 +785,7 @@ function tick(dt, t) {
   }
   cool -= dt;
   hero.arm.rotation.y = Math.max(0, cool - 0.12) * 5;
-  if ((hold || keys.Space) && cool <= 0) {
+  if (!trail.visible && (hold || keys.Space) && cool <= 0) {
     cool = 0.42;
     let m = mobs
       .filter((a) => a.hp > 0)
@@ -642,6 +793,7 @@ function tick(dt, t) {
     if (m && m.p.distanceTo(p) < 2.75) {
       hero.root.rotation.y = Math.atan2(m.p.x - p.x, m.p.z - p.z);
       m.hp -= gear[save.weapon][2] + (level() - 1) * 2;
+      runeHit(m);
       if (m.bar)
         m.bar.scale.x = (1.15 * Math.max(0, m.hp)) / encounters[m.id][3];
       m.body.rotation.x = -0.45;
@@ -658,7 +810,7 @@ function tick(dt, t) {
           );
         } else {
           save.kills++;
-          say(save.kills === 3 ? "Ponte livre! Volte ao sino." : "+25 moedas");
+          say(save.kills === 3 ? "Ponte livre! Solte Iara." : "+25 moedas");
         }
         persist();
         ui();
@@ -670,13 +822,20 @@ function tick(dt, t) {
     let dist = m.p.distanceTo(p);
     m.cd -= dt;
     m.body.rotation.x *= 0.91;
-    if (dist < (m.id === undefined ? 6 : 3.7) && dist > 1.15 && p.x > 5)
+    if (!m.wind && dist < (m.id === undefined ? 6 : 3.7) && dist > 1.15 && p.x > 5)
       move(m, p.x - m.p.x, p.z - m.p.z, dt * (m.id < 2 ? 3 : 1.85), t);
-    if (dist < 1.5 && m.cd <= 0) {
+    if (!m.wind && dist < 1.5 && m.cd <= 0) m.wind = 0.72;
+    const strike = m.wind > 0 && m.wind <= dt;
+    m.wind = Math.max(0, m.wind - dt);
+    m.zone.visible = m.wind > 0;
+    if (m.wind) m.arm.rotation.x = -2.3;
+    if (strike) {
+      m.cd = 0.75;
+      m.arm.rotation.x = -1;
+      if (trail.visible || dist >= 1.65) continue;
       hero.hp -=
         (m.id === 4 ? 20 : m.id >= 2 ? 13 : 8) - gear[save.armor || 4][2];
-      m.cd = 1.3;
-      m.arm.rotation.x = -1;
+
       if (hero.hp <= 0) {
         hero.hp = 100;
         p.set(0, 0, 0);
@@ -687,8 +846,9 @@ function tick(dt, t) {
     }
     m.arm.rotation.x *= 0.92;
   }
-  let dest = mobs.find((m) => m.hp > 0)?.p || bell.position;
-  arrow.visible = save.fallen.length < 5;
+  let dest = save.rescued && !save.rune ? smith.position :
+    mobs.find((m) => m.hp > 0)?.p || (save.rescued ? bell.position : cage.position);
+  arrow.visible = save.fallen.length < 5 || !save.rune;
   arrow.position.copy(dest);
   arrow.position.y =
     (save.kills === 3 && !save.win ? 5.3 : 3.2) + Math.sin(t * 3) * 0.13;
@@ -709,7 +869,13 @@ function frame(ms) {
   let t = ms / 1000,
     dt = Math.min(0.05, t - last);
   last = t;
-  if (duo.active) duoFrame(dt, t);
+  lock.rotation.y = t * 3;
+  if (viewTime > 0 && running && !duo.active && !$("room").open && !$("bag").open) {
+    viewTime = Math.max(0, viewTime - dt);
+    tide.position.y = -0.97 + 1.66 * Math.min(1, viewTime / 2);
+    arrow.visible = false;
+    clear();
+  } else if (duo.active) duoFrame(dt, t);
   else if (running && !$("bag").open && !$("room").open) tick(dt, t);
   else arrow.visible = false;
   let aspect = innerWidth / innerHeight,
@@ -722,6 +888,8 @@ function frame(ms) {
   let center = running
     ? hero.p.clone()
     : new T.Vector3(aspect > 1 ? -5.4 : -2, 1, 0);
+  if (viewTime && running && !duo.active)
+    center.lerp(tide.position, Math.min(1, (3 - viewTime) * 2, viewTime * 2));
   cam.position
     .set(30 * Math.sin(angle), running ? 29 : 16, 30 * Math.cos(angle))
     .add(center);
@@ -1012,6 +1180,8 @@ function beginDuo(l) {
   });
   $("menu").hidden = true;
   $("group").hidden = $("openBag").hidden = $("use").hidden = true;
+  $("dodge").hidden = $("rune").hidden = true;
+  cage.visible = smith.visible = trail.visible = false;
   $("home").textContent = "Sair da dupla";
   $("hint").textContent = "WASD ou clique · Espaço ataca · Q cura · R gira";
   $("ally").hidden = false;
@@ -1029,6 +1199,9 @@ function leaveDuo(msg) {
   hero.hp = duo.old.hp;
   hero.root.rotation.y = duo.old.heading;
   hero.arm.rotation.y = 0;
+  $("dodge").hidden = $("rune").hidden = false;
+  smith.visible = true;
+  updateStory();
   $("home").textContent = "☰";
   $("group").hidden = $("openBag").hidden = false;
   $("ally").hidden = true;
