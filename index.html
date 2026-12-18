@@ -3,7 +3,7 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"
-  /><title>Sinos do Abismo • Vigília</title>
+  /><title>Sinos do Abismo • Várzea das Correntes</title>
   <style>
     * {
       box-sizing: border-box;
@@ -218,6 +218,48 @@
         padding-bottom: 9vh;
       }
     }
+
+    #bag {
+      background: #081b20f7;
+      color: #ffe6be;
+      border: 1px solid #ac854d;
+      width: min(430px, 94vw);
+      max-height: 88vh;
+      overflow: auto;
+      touch-action: pan-y;
+      padding: 18px;
+    }
+    #bag::backdrop {
+      background: #02090c9e;
+    }
+    #bag * {
+      touch-action: pan-y;
+    }
+    #bag h2 {
+      margin: 0 0 10px;
+      font-weight: 400;
+    }
+    #items button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      margin: 7px 0;
+    }
+    #items button:disabled {
+      color: #8fe9cb;
+      border-color: #428979;
+    }
+    #xp {
+      font: 11px Arial;
+      color: #84dbc5;
+      margin-top: 4px;
+    }
+    #close {
+      float: right;
+    }
+    #tools {
+      max-width: 60vw;
+    }
   </style>
   <section id="menu">
     <small>✦ &nbsp; CAPÍTULO I &nbsp; / &nbsp; VIGÍLIA</small>
@@ -233,22 +275,30 @@
       <small>FERRANTE · NV <span id="level"></span></small>
       <div id="bar"><div id="hp"></div></div>
       <div id="stats"></div>
+      <div id="xp"></div>
     </article>
     <article id="quest">
-      <small>◆ A ÚLTIMA BADALADA</small>
+      <small id="chapter">◆ A ÚLTIMA BADALADA</small>
       <div id="goal"></div>
     </article>
     <div id="hint">
-      WASD ou clique · Espaço ataca · E interage · Q cura · R gira
+      WASD ou clique · Espaço ataca · E interage · Q cura · R gira · I mochila
     </div>
     <div id="pad"><div id="nub"></div></div>
     <div id="tools">
-      <button id="home">☰</button><button id="rotate">↻</button
-      ><button id="heal">Curar</button><button id="use">Sino</button
-      ><button id="strike">Atacar</button>
+      <button id="openBag">Mochila</button><button id="home">☰</button
+      ><button id="rotate">↻</button><button id="heal">Curar</button
+      ><button id="use">Sino</button><button id="strike">Atacar</button>
     </div>
     <div id="msg"></div>
   </section>
+  <dialog id="bag">
+    <button id="close">Voltar</button><small>FERRANTE</small>
+    <h2>Mochila</h2>
+    <div id="power"></div>
+    <div id="items"></div>
+    <button id="buy">Comprar poção · 30 moedas</button>
+  </dialog>
   <script src="vendor/three.min.js"></script>
-  <script src="game.js"></script>
+  <script src="game.js?v=2"></script>
 </html>

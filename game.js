@@ -71,7 +71,7 @@ for (let i = 0; i < 95; i++) {
   let x = rand() * 55 - 20,
     z = rand() * 36 - 18;
   if (z > 6 && z < 16) continue;
-  if (x > -10 && x < 25 && Math.abs(z) < 9) continue;
+  if (x > -10 && x < 48 && Math.abs(z) < 9) continue;
   let h = 2 + rand() * 6;
   part(world, 0x294044, x, h / 2 - 1, z, 1.6, h, 1.6, cone);
   for (let j = 0; j < 3; j++)
@@ -152,6 +152,53 @@ part(bell, fire, 0, 2.44, 0, 0.9, 0.05, 0.9, round);
 for (let x = 2; x < 20; x += 2)
   part(world, gold, x, 0.01, 0, 0.14, 0.015, 0.38).rotation.y = 0.7;
 // Batch static geometry by mesh and material
+
+// Passarela de madeira, juncos e ruínas da eclusa
+for (let x = 24; x <= 45; x++) {
+  if (x < 30) {
+    part(world, x % 2 ? 0x694938 : 0x80583c, x, -0.14, 0, 0.96, 0.27, 4.6);
+    for (let side of [-1, 1]) {
+      part(world, dark, x, 0.42, side * 2.25, 1, 0.12, 0.16);
+      if (x % 2 === 0)
+        part(world, gold, x, 0.15, side * 2.25, 0.24, 1.32, 0.24);
+    }
+    continue;
+  }
+  for (let z = -7; z <= 7; z++) {
+    part(
+      world,
+      [0x384f45, 0x445e50, 0x50655c][Math.floor(rand() * 3)],
+      x,
+      -0.58,
+      z,
+      0.995,
+      1.14,
+      0.995,
+    );
+    if (Math.abs(z) > 5)
+      for (let i = 0; i < 5; i++)
+        part(
+          world,
+          0x809051,
+          x + rand() - 0.5,
+          0.23,
+          z + rand() - 0.5,
+          0.07,
+          0.4 + rand(),
+          0.07,
+          cone,
+        ).rotation.z = rand() - 0.5;
+  }
+}
+for (let x of [30, 35, 40, 45]) {
+  pillar(world, x, -5.9, 4);
+  part(world, 0x283839, x, 2, -6.5, 4.9, 3.8, 0.65);
+  for (let i = 0; i < 6; i++)
+    part(world, 0x58685d, x - 2 + i * 0.8, 4, -6.5, 0.48, 0.55, 0.7);
+  part(world, "#77efcc", x, 2.9, -5.52, 0.17, 0.65, 0.17, gem);
+}
+for (let x = 24; x < 44; x += 2)
+  part(world, gold, x, 0.01, 0, 0.13, 0.03, 0.36).rotation.y = 0.7;
 world.updateMatrixWorld(true);
 let batches = new Map();
 world.traverse((o) => {
@@ -209,7 +256,15 @@ function actor(enemy = false) {
 const hero = actor(),
   mobs = [],
   key = "sinos-abismo.cp01",
-  fresh = () => ({ kills: 0, win: false, potions: 3 });
+  fresh = () => ({
+    kills: 0,
+    win: false,
+    potions: 3,
+    fallen: [],
+    weapon: 0,
+    armor: 0,
+    spent: 0,
+  });
 let save = fresh(),
   running = false,
   angle = 0.42,
@@ -220,7 +275,7 @@ let save = fresh(),
   timer = 0,
   hold = false;
 try {
-  save = JSON.parse(localStorage.getItem(key)) || fresh();
+  save = { ...fresh(), ...JSON.parse(localStorage.getItem(key)) };
 } catch {}
 function persist() {
   try {
@@ -233,14 +288,158 @@ function say(t) {
   $("msg").textContent = t;
   timer = 3;
 }
+
+const gear = [
+  ["Espada de Vigília", "weapon", 20],
+  ["Espada do Sino +1", "weapon", 25],
+  ["Sabre do Estuário", "weapon", 33],
+  ["Lâmina da Eclusa", "weapon", 44],
+  ["Gibão de couro", "armor", 0],
+  ["Cota de junco", "armor", 3],
+  ["Couraça do capitão", "armor", 6],
+];
+const encounters = [
+  [31, -1, "Cão de lodo", 80, 5],
+  [34, 2, "Cão de lodo", 90, null],
+  [37, -2, "Lanceiro", 120, 2],
+  [40, 1, "Lanceiro", 125, null],
+  [43, 0, "Capitão da eclusa", 260, 6],
+];
+const xp = () =>
+  save.kills * 30 + Number(save.win) * 40 + save.fallen.length * 60;
+const level = () =>
+  1 + Number(xp() >= 130) + Number(xp() >= 250) + Number(xp() >= 430);
+const coins = () =>
+  save.kills * 25 +
+  Number(save.win) * 100 +
+  save.fallen.length * 40 -
+  save.spent;
+const owned = () => [
+  0,
+  4,
+  ...(save.win ? [1] : []),
+  ...save.fallen.map((i) => encounters[i][4]).filter((i) => i !== null),
+  ...(save.fallen.length === 5 ? [3] : []),
+];
+if (save.win && !localStorageSafeWeapon()) save.weapon = 1;
+function localStorageSafeWeapon() {
+  try {
+    return JSON.parse(localStorage.getItem(key))?.weapon !== undefined;
+  } catch {
+    return false;
+  }
+}
+const plate = part(hero.body, gold, 0, 1, 0.25, 0.55, 0.42, 0.09);
+part(hero.body, gold, 0, 1.56, 0.27, 0.05, 0.33, 0.035);
+part(hero.body, fire, 0, 1, 0.32, 0.08, 0.14, 0.055, gem);
+const blade = hero.arm.children[1];
+const steel = blade.material;
+const emerald = new T.MeshBasicMaterial({ color: 0x85ffdc });
+const violet = new T.MeshBasicMaterial({ color: 0xd6a4ff });
+function equipVisual() {
+  blade.material = [steel, mats[fire], emerald, violet][save.weapon];
+  blade.scale.z = 1.38 + save.weapon * 0.18;
+  plate.visible = save.armor !== 0;
+  plate.material = save.armor === 5 ? emerald : mats[gold];
+}
+function showGear() {
+  $("power").textContent =
+    "Ataque " +
+    gear[save.weapon][2] +
+    " · Defesa " +
+    gear[save.armor || 4][2] +
+    " · " +
+    coins() +
+    " moedas";
+  $("items").replaceChildren();
+  for (let id of owned().sort((a, b) => a - b)) {
+    const [name, slot, value] = gear[id],
+      btn = document.createElement("button");
+    btn.disabled = (save[slot] || (slot === "armor" ? 4 : 0)) === id;
+    btn.textContent =
+      (btn.disabled ? "✓ " : "Equipar · ") +
+      name +
+      " · " +
+      value +
+      (slot === "armor" ? " DEF" : " ATQ");
+    btn.onclick = () => {
+      save[slot] = id;
+      equipVisual();
+      persist();
+      showGear();
+    };
+    $("items").append(btn);
+  }
+  $("buy").disabled = coins() < 30;
+}
+$("buy").onclick = () => {
+  if (coins() < 30) return;
+  save.spent += 30;
+  save.potions++;
+  persist();
+  ui();
+  showGear();
+};
+$("openBag").onclick = () => {
+  clear();
+  showGear();
+  $("bag").showModal();
+};
+$("close").onclick = () => $("bag").close();
+function spawnMarsh() {
+  encounters.forEach(([x, z, name, hp], id) => {
+    if (save.fallen.includes(id)) return;
+    const m = actor(true);
+    m.id = id;
+    m.hp = hp;
+    m.p.set(x, 0, z);
+    if (id < 2) {
+      m.body.scale.set(1.2, 0.52, 1.5);
+      part(m.body, 0x233d32, 0, 1.18, 0.45, 0.54, 0.44, 0.6);
+      for (let side of [-1, 1])
+        part(
+          m.body,
+          0xe7d3a9,
+          side * 0.16,
+          0.92,
+          0.7,
+          0.07,
+          0.41,
+          0.07,
+          cone,
+        ).rotation.z = Math.PI;
+    } else {
+      part(m.arm, gold, 0, 0, 1.15, 0.07, 0.07, 2.6);
+      part(m.arm, fire, 0, 0, 2.52, 0.14, 0.16, 0.38, gem);
+      if (id === 4) {
+        m.root.scale.setScalar(1.48);
+        for (let i = -2; i <= 2; i++)
+          part(m.body, gold, i * 0.14, 1.96, 0.22, 0.11, 0.45, 0.11, cone);
+        part(m.body, 0x8c2321, 0, 1, -0.31, 0.86, 1.55, 0.12);
+      }
+    }
+    m.bar = part(m.root, "#ff714c", 0, 2.52, 0, 1.15, 0.09, 0.09);
+    mobs.push(m);
+  });
+}
 function ui() {
-  $("level").textContent = save.win ? 2 : 1;
+  $("level").textContent = level();
   $("hp").style.width = hero.hp + "%";
-  $("stats").textContent =
-    hero.hp + " PV · " + (save.kills * 25 + (save.win ? 100 : 0)) + " moedas";
+  $("stats").textContent = hero.hp + " PV · " + coins() + " moedas";
   $("heal").textContent = "Curar " + save.potions;
+  $("chapter").textContent = save.win
+    ? "◆ VÁRZEA DAS CORRENTES"
+    : "◆ A ÚLTIMA BADALADA";
+  $("xp").textContent =
+    xp() +
+    " XP · " +
+    (level() === 4
+      ? "Nível máximo"
+      : [0, 130, 250, 430][level()] + " para subir");
   $("goal").textContent = save.win
-    ? "Vigília protegida · Espada +1"
+    ? save.fallen.length === 5
+      ? "Eclusa livre · Confira a mochila"
+      : "Limpe a Várzea · " + save.fallen.length + "/5"
     : save.kills < 3
       ? "Derrote os afogados · " + save.kills + "/3"
       : "Volte ao sino e use E";
@@ -261,14 +460,17 @@ function start(reset) {
   }
   hero.hp = 100;
   hero.p.set(0, 0, 0);
-  hero.arm.children[1].material = save.win ? mats[fire] : mats[0xd1e5f0];
+  equipVisual();
+  if (save.win) spawnMarsh();
   running = true;
   $("menu").hidden = true;
   $("hud").hidden = false;
   ui();
   say(
     save.win
-      ? "Vigília está em paz"
+      ? save.fallen.length === 5
+        ? "A Várzea está segura"
+        : "Cruze as duas pontes até a Várzea"
       : save.kills === 3
         ? "Aproxime-se do sino"
         : "Siga as marcas douradas até a ponte",
@@ -306,7 +508,9 @@ function ring() {
   if (hero.p.distanceTo(bell.position) > 3.4)
     return say("Chegue mais perto do sino");
   save.win = true;
-  hero.arm.children[1].material = mats[fire];
+  save.weapon = 1;
+  equipVisual();
+  spawnMarsh();
   persist();
   ui();
   say("Missão concluída! Nível 2 · Espada +1 · 100 moedas");
@@ -316,6 +520,12 @@ $("use").onclick = ring;
 $("rotate").onclick = () => (angle += Math.PI / 2);
 onkeydown = (e) => {
   if (!running || e.repeat) return;
+  if (e.code === "KeyI") {
+    if ($("bag").open) $("bag").close();
+    else $("openBag").click();
+    return;
+  }
+  if ($("bag").open) return;
   keys[e.code] = true;
   if (e.code === "KeyE") ring();
   if (e.code === "KeyQ") heal();
@@ -365,8 +575,8 @@ renderer.domElement.onpointerdown = (e) => {
 function valid(x, z) {
   return (
     x > -8.5 &&
-    x < 22.5 &&
-    Math.abs(z) < (x > 6 && x < 15 ? 1.75 : 5.2) &&
+    x < (save.win ? 45.2 : 22.5) &&
+    Math.abs(z) < ((x > 6 && x < 15) || (x > 23 && x < 30) ? 1.75 : 5.2) &&
     Math.hypot(x + 3, z) > 1.95 &&
     ![-8, 5, 16, 23].some(
       (a) => Math.abs(x - a) < 0.78 && Math.abs(Math.abs(z) - 4) < 0.78,
@@ -401,7 +611,11 @@ function tick(dt, t) {
     move(hero, x * c + z * s, z * c - x * s, dt * 5, t);
   } else if (target) {
     if (p.distanceTo(target) < 0.12) target = null;
-    else move(hero, target.x - p.x, target.z - p.z, dt * 5, t);
+    else if (!(
+      (hold || keys.Space) &&
+      mobs.some((m) => m.hp > 0 && m.p.distanceTo(p) < 2.25)
+    ))
+      move(hero, target.x - p.x, target.z - p.z, dt * 5, t);
   }
   cool -= dt;
   hero.arm.rotation.y = Math.max(0, cool - 0.12) * 5;
@@ -412,12 +626,25 @@ function tick(dt, t) {
       .sort((a, b) => a.p.distanceTo(p) - b.p.distanceTo(p))[0];
     if (m && m.p.distanceTo(p) < 2.75) {
       hero.root.rotation.y = Math.atan2(m.p.x - p.x, m.p.z - p.z);
-      m.hp -= save.win ? 25 : 20;
+      m.hp -= gear[save.weapon][2] + (level() - 1) * 2;
+      if (m.bar)
+        m.bar.scale.x = (1.15 * Math.max(0, m.hp)) / encounters[m.id][3];
       m.body.rotation.x = -0.45;
       if (m.hp <= 0) {
         scene.remove(m.root);
-        save.kills++;
-        say(save.kills === 3 ? "Ponte livre! Volte ao sino." : "+25 moedas");
+        if (m.id !== undefined) {
+          save.fallen.push(m.id);
+          const item = encounters[m.id][4];
+          say(
+            encounters[m.id][2] +
+              " · +60 XP · +40 moedas" +
+              (item === null ? "" : " · " + gear[item][0]) +
+              (save.fallen.length === 5 ? " · Lâmina da Eclusa" : ""),
+          );
+        } else {
+          save.kills++;
+          say(save.kills === 3 ? "Ponte livre! Volte ao sino." : "+25 moedas");
+        }
         persist();
         ui();
       }
@@ -428,10 +655,11 @@ function tick(dt, t) {
     let dist = m.p.distanceTo(p);
     m.cd -= dt;
     m.body.rotation.x *= 0.91;
-    if (dist < 6 && dist > 1.15 && p.x > 5)
-      move(m, p.x - m.p.x, p.z - m.p.z, dt * 1.85, t);
+    if (dist < (m.id === undefined ? 6 : 3.7) && dist > 1.15 && p.x > 5)
+      move(m, p.x - m.p.x, p.z - m.p.z, dt * (m.id < 2 ? 3 : 1.85), t);
     if (dist < 1.5 && m.cd <= 0) {
-      hero.hp -= 8;
+      hero.hp -=
+        (m.id === 4 ? 20 : m.id >= 2 ? 13 : 8) - gear[save.armor || 4][2];
       m.cd = 1.3;
       m.arm.rotation.x = -1;
       if (hero.hp <= 0) {
@@ -445,9 +673,10 @@ function tick(dt, t) {
     m.arm.rotation.x *= 0.92;
   }
   let dest = mobs.find((m) => m.hp > 0)?.p || bell.position;
-  arrow.visible = !save.win;
+  arrow.visible = save.fallen.length < 5;
   arrow.position.copy(dest);
-  arrow.position.y = (save.kills === 3 ? 5.3 : 2.7) + Math.sin(t * 3) * 0.13;
+  arrow.position.y =
+    (save.kills === 3 && !save.win ? 5.3 : 3.2) + Math.sin(t * 3) * 0.13;
   if (dest.distanceTo(p) > 5) {
     arrow.position.copy(dest).sub(p).normalize().multiplyScalar(3).add(p);
     arrow.position.y = 1.2 + Math.sin(t * 4) * 0.2;
@@ -465,7 +694,7 @@ function frame(ms) {
   let t = ms / 1000,
     dt = Math.min(0.05, t - last);
   last = t;
-  if (running) tick(dt, t);
+  if (running && !$("bag").open) tick(dt, t);
   else arrow.visible = false;
   let aspect = innerWidth / innerHeight,
     h = running ? Math.max(6, 5 / aspect) : Math.max(5, 4 / aspect);
