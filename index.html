@@ -3,417 +3,391 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"
-  /><title>Sinos do Abismo • Dupla de Vigília</title>
+  /><title>Sinos do Abismo • Vigília</title>
   <style>
-    * {
-      box-sizing: border-box;
-      user-select: none;
-      touch-action: none;
+    :root {
+      --ivory:#fff2d6;
+      --gold:#f0c781;
+      --edge:#977348;
+      --night:#08111fee;
+      --mint:#6ae8ce;
+      --gap:clamp(12px,2.2vw,32px);
+      color-scheme:dark;
     }
-    body {
-      margin: 0;
-      overflow: hidden;
-      background: #071618;
-      color: #fff3d8;
-      font: 15px Georgia;
-    }
-    canvas {
-      display: block;
-    }
-    section {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-    }
+    * {box-sizing:border-box;user-select:none;touch-action:none}
+    [hidden],#msg:empty,#rune:empty,#loot:empty {display:none!important}
+    body {margin:0;overflow:hidden;background:#071322;color:var(--ivory);font:15px/1.4 Arial,sans-serif}
+    canvas {display:block}
+    section {position:absolute;inset:0}
+    svg {width:24px;height:24px;pointer-events:none;flex:none}
     button {
-      pointer-events: auto;
-      background: linear-gradient(#213636, #0b191d);
-      color: #ffe0a8;
-      border: 1px solid #a38351;
-      font: bold 14px Georgia;
-      cursor: pointer;
-      padding: 12px;
-      box-shadow: 0 3px 12px #0006;
+      display:inline-flex;align-items:center;justify-content:center;gap:8px;
+      font:600 14px/1.25 Arial,sans-serif;color:var(--gold);
+      padding:12px 16px;cursor:pointer;border:1px solid var(--edge);
+      background:linear-gradient(#263546,#101825);box-shadow:0 3px 10px #0005;
+      pointer-events:auto;-webkit-tap-highlight-color:transparent;
     }
-    button:active,
-    button:hover {
-      filter: brightness(1.4);
-    }
+    button>*{pointer-events:none}
+    button:active,button:focus-visible {outline:2px solid #fff5cc;outline-offset:2px}
+    @media(hover:hover){button:not(:disabled):hover {filter:brightness(1.28);border-color:#ffe0a0}}
+    small,.chapterline {font:700 11px/1.3 Arial,sans-serif;letter-spacing:2px;text-transform:uppercase;color:var(--gold)}
     #menu {
-      background: linear-gradient(
-        90deg,
-        #031014fa,
-        #031014ca 29%,
-        transparent 70%
-      );
-      padding-left: 7vw;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      justify-content: center;
-      pointer-events: auto;
+      display:flex;align-items:center;padding-left:7vw;
+      background:linear-gradient(90deg,#030b19fa 0%,#041124da 22%,#06102066 44%,transparent 63%),
+        radial-gradient(ellipse at 66% 42%,transparent 28%,#010815a6);
     }
-    small {
-      font: bold 11px Arial;
-      letter-spacing: 3px;
-      color: #edbd75;
-    }
+    #cover {width:min(37vw,56vh,550px);text-align:center;text-shadow:0 3px 16px #000}
+    .chapterline {display:flex;align-items:center;justify-content:center;gap:14px;letter-spacing:.32em}
+    .chapterline:before,.chapterline:after {content:"";width:6px;height:6px;transform:rotate(45deg);background:var(--gold);box-shadow:0 0 10px #ffa92a88}
     h1 {
-      font-weight: 400;
-      font-size: min(8vw, 12vh);
-      line-height: 0.94;
-      letter-spacing: 0.04em;
-      margin: 0.3em 0;
-      color: #ffe6b1;
-      text-shadow: 0 4px 15px #000;
+      font:400 min(7.35vw,11vh,108px)/.97 Georgia,"Times New Roman",serif;
+      text-transform:uppercase;margin:.27em 0 .29em;letter-spacing:.045em;
+      background:linear-gradient(174deg,#fff9dd 22%,#edbb66 51%,#fff2c8 59%,#e3aa56 95%);
+      -webkit-background-clip:text;background-clip:text;color:transparent;
+      text-shadow:none;filter:drop-shadow(0 4px 6px #01050c);
     }
-    h1 span {
-      font-size: 0.46em;
-      vertical-align: middle;
+    h1 span {display:flex;align-items:center;gap:.6em;justify-content:center;letter-spacing:.24em;
+      font-size:.27em;color:var(--gold);line-height:1.2;padding-left:.2em}
+    h1 span:before,h1 span:after {content:"";width:34%;height:1px;background:linear-gradient(90deg,transparent,#f0bb6f)}
+    h1 span:after {transform:rotate(180deg)}
+    #cover p {font:400 clamp(15px,2.4vh,21px)/1.5 Georgia,serif;color:#ebe6d9;margin:0 0 4vh}
+    #cover button {
+      width:min(300px,94%);margin:0 auto 12px;display:flex;gap:15px;min-height:50px;
+      text-transform:uppercase;letter-spacing:2px;font-size:12px;
+      border:1px solid #bc955a;box-shadow:inset 0 0 0 3px #071323,inset 0 0 0 4px #cfac633d,0 5px 15px #0006;
+      background:linear-gradient(110deg,#0f2335eb,#071324f7)
     }
-    p {
-      line-height: 1.6;
-      color: #d0ddd7;
-      margin: 0 0 4vh;
+    #cover #play {
+      background:linear-gradient(110deg,#b77e39,#ffdfa1 45%,#d6a354);
+      color:#231817;border-color:#ffe3a9;box-shadow:inset 0 0 0 2px #dea955,inset 0 0 0 3px #84582a,0 6px 24px #0009
     }
-    #play {
-      background: linear-gradient(105deg, #ffdea1, #c5924b);
-      color: #28190e;
-      padding: 16px 32px;
-      letter-spacing: 2px;
+    #cover #reset {background:none;box-shadow:none;border:0;padding:5px;color:#c5c5bb;min-height:32px;font-size:11px;margin-bottom:0}
+    @media(orientation:landscape) and (max-width:960px) {
+      #cover button {font-size:11px;letter-spacing:1px}
     }
-    #reset {
-      border: 0;
-      background: none;
-      box-shadow: none;
-      font-size: 12px;
-    }
+    #cover #graphicsError {color:#ffe2b0;font:15px/1.55 Arial}
     #hud {
-      background: radial-gradient(ellipse, transparent 58%, #00101388);
+      pointer-events:none;
+      background:radial-gradient(ellipse,transparent 48%,#02071888),
+        linear-gradient(#03081966,transparent 22% 77%,#03071877);
+      text-shadow:0 1px 3px #000;
     }
     article {
-      position: absolute;
-      top: 14px;
-      padding: 12px 16px;
-      background: #071418ed;
-      border: 1px solid #876c46;
-      box-shadow: 0 4px 15px #0006;
+      position:absolute;top:var(--gap);display:flex;align-items:center;gap:13px;
+      padding:11px 18px 11px 12px;
+      background:linear-gradient(118deg,#18283af5,var(--night) 70%);
+      border:1px solid #ae8958a8;box-shadow:0 5px 20px #01051566,inset 0 0 0 3px #0a1220;
     }
-    #profile {
-      left: 14px;
-      width: min(230px, 43vw);
+    article:after {content:"";position:absolute;inset:0 18% auto;height:1px;background:linear-gradient(90deg,transparent,#ffda95,transparent)}
+    #profile {left:var(--gap);width:clamp(260px,24vw,325px);border-radius:46px 5px 16px 46px;padding-left:7px}
+    .portrait {
+      position:relative;border-radius:50%;border:2px solid var(--gold);
+      width:66px;aspect-ratio:1;flex:none;background:radial-gradient(#546888,#0b1729 69%);
+      box-shadow:0 0 0 3px #020914,0 0 0 4px #a98855;
     }
-    #quest {
-      right: 14px;
-      max-width: 47vw;
-      line-height: 1.6;
+    .portrait svg {width:100%;height:100%;display:block;border-radius:50%}
+    .rank {position:absolute;right:-3px;bottom:-1px;background:#13202f;border:1px solid var(--gold);
+      width:22px;height:22px;transform:rotate(45deg);box-shadow:0 0 0 2px #030d1d;text-align:center}
+    .rank span {display:block;transform:rotate(-45deg);font:bold 14px/21px Georgia;color:var(--gold)}
+    .info {flex:1}
+    .line,.money {display:flex;align-items:center;justify-content:space-between}
+    .line b {font:400 17px Georgia,serif;letter-spacing:.7px}
+    .money {gap:4px;color:#ffda90;font:bold 13px Arial}
+    .money svg {width:16px;height:16px}
+    #bar,#xpTrack {position:relative;overflow:hidden;background:#311825;border-radius:3px;box-shadow:0 0 0 1px #000}
+    #bar {margin:6px 0 5px;height:16px}
+    #hp,#xpFill {height:100%;transition:width .21s}
+    #hp {background:linear-gradient(#ff9977,#e44636 34%,#a41d2b 90%)}
+    #stats {position:absolute;inset:0;text-align:center;font:bold 11px/16px Arial;color:white;letter-spacing:.4px}
+    #xpTrack {height:4px;background:#26354b}
+    #xpFill {background:linear-gradient(90deg,#1ca8b7,#8df5e2)}
+    #xp,#ally {font:600 11px Arial;color:#a9c7d6;margin-top:5px}
+    #ally {color:var(--mint)}
+    #quest {right:var(--gap);border-radius:5px 5px 5px 16px;max-width:min(335px,32vw);padding:14px 18px}
+    #quest svg {color:var(--gold);width:29px;height:29px}
+    #quest small {display:block;letter-spacing:1.55px}
+    #goal {font:500 14px/1.32 Arial;margin-top:4px}
+    #rune {color:var(--mint);font:600 12px Arial;margin-top:5px}
+    #bossPanel {position:absolute;left:50%;transform:translateX(-50%);width:min(37%,485px);
+      top:var(--gap);background:linear-gradient(90deg,transparent,#030919dc 20% 80%,transparent);padding:8px 3%;text-align:center;
+      font:17px Georgia,serif;color:#ffdf99;letter-spacing:.5px}
+    #bossLife {font:600 12px Arial;color:white;margin-left:6px}
+    #boss {display:block;appearance:none;-webkit-appearance:none;width:100%;height:10px;margin-top:6px;
+      background:#271720;border:1px solid #c99054;accent-color:#eb4c38}
+    #boss::-webkit-progress-bar {background:#271720}
+    #boss::-webkit-progress-value {background:linear-gradient(#ff9761,#ab2838)}
+    #boss::-moz-progress-bar {background:linear-gradient(#ff9761,#ab2838)}
+    #hint,#tools,#skills,#use,#msg,#pad {position:absolute;bottom:var(--gap)}
+    #hint {left:var(--gap);font:13px Arial;color:#ecedea;line-height:1.8}
+    #tools {right:var(--gap);display:flex;gap:6px;align-items:end}
+    #tools button {background:#0a1525e8;border-radius:6px;color:#ecd5a4;flex-direction:column;gap:4px;font:600 11px Arial;min-width:54px;padding:8px 6px}
+    #tools svg {width:21px;height:21px}
+    #skills,#use,#msg {left:50%;transform:translateX(-50%)}
+    #skills {display:flex;align-items:center;gap:14px;bottom:calc(var(--gap) + 6px)}
+    #skills:before {content:"";position:absolute;left:-50px;right:-50px;height:1px;background:linear-gradient(90deg,transparent,#fdc675 20% 80%,transparent)}
+    #skills button {
+      position:relative;display:flex;flex-direction:column;gap:2px;
+      width:74px;height:74px;border-radius:50%;padding:0 0 7px;border:2px solid currentColor;
+      box-shadow:0 0 0 3px #07101f,0 0 0 4px #ae8958,0 5px 15px #010512cc,inset 0 0 0 3px #051223;
+      font:600 11px Arial;
     }
-    #bar {
-      background: #452323;
-      margin: 7px 0;
+    #skills svg {width:30px;height:30px}
+    #skills #strike {width:88px;height:88px;background:radial-gradient(ellipse at 50% 25%,#ad5130,#4a121e 65%,#1c101c);color:#ffe0a2}
+    #strike svg {width:36px;height:36px}
+    #heal {color:#ffaba0;background:radial-gradient(#773147,#251224 76%)}
+    #dodge {color:#80f6e0;background:radial-gradient(#14635f,#0a1c2d 76%)}
+    #skills button.wait {color:#b2c5cb;background:#142036}
+    #skills button.wait svg {opacity:.35}
+    #skills button:active {filter:brightness(1.55)}
+    kbd {font:600 11px Arial;display:inline-block;padding:3px 6px;border-radius:4px;border:1px solid #af9163;color:var(--ivory);background:#0c1827}
+    #skills kbd {position:absolute;bottom:-10px;min-width:23px}
+    #use {bottom:148px;gap:8px;min-height:42px;font-size:14px;background:linear-gradient(#1f4a54,#0d212f);border-color:var(--gold);border-radius:5px}
+    #msg {bottom:148px;color:#ffedc3;background:linear-gradient(90deg,transparent,#06111cf2 12% 88%,transparent);padding:9px 48px;
+      text-align:center;font:16px/1.35 Georgia,serif;width:max-content;max-width:60vw}
+    #use:not([hidden])~#msg {bottom:194px}
+    #pad {pointer-events:auto;left:var(--gap);width:108px;height:108px;border-radius:50%;border:1px solid #dbbb87a6;
+      background:radial-gradient(#0c2333bb,#09121e70);box-shadow:inset 0 0 0 7px #03091847,0 0 0 3px #0c122888}
+    #nub {position:absolute;inset:32px;background:radial-gradient(circle at 42% 36%,#e2cb9ba3,#634b35bf);border:1px solid #ffdda6;border-radius:50%}
+    #floats {position:absolute;inset:0;overflow:hidden}
+    #floats b {position:absolute;font:700 19px Georgia;color:#ffeac0;text-shadow:0 1px 3px #000,0 0 5px #000;opacity:0}
+    #hud.critical {box-shadow:inset 0 0 52px #e1203280}
+    #hud.critical #bar {outline:1px solid #ffa895}
+    dialog {background:linear-gradient(135deg,#192c42,#080e1c 80%);color:var(--ivory);width:min(460px,94vw);
+      border:1px solid #bc945d;max-height:92dvh;padding:22px;overflow:auto;box-shadow:0 15px 90px #000a}
+    dialog,dialog * {touch-action:pan-y}
+    dialog::backdrop {background:#020916bf}
+    dialog h2 {margin:6px 0 12px;font:normal 27px Georgia;color:#ffe6af}
+    dialog p,#power {font:14px/1.5 Arial;color:#d0dbe4;margin:10px 0}
+    dialog button {margin:4px 0;border-radius:4px}
+    #items button,#forge button,#buy {display:block;width:100%;text-align:left;margin:7px 0}
+    #forge span {display:block;color:#d8eae7;font-weight:400;margin-top:4px}
+    #items button:disabled {color:var(--mint);border-color:#539c8e;background:#0e2f37}
+    #buy:disabled,#room button:disabled {opacity:.6}
+    #cancelRoom,#close {float:right}
+    #status,#loot {color:var(--mint)}
+    #room textarea {display:block;user-select:text;touch-action:auto;width:100%;background:#041217;color:#a0ecdb;border:1px solid #587365;padding:9px;height:58px;margin:9px 0;font:13px monospace}
+    #room label {font:13px Arial;color:#e6e2d6}
+    @media(pointer:fine){#pad {display:none}}
+    @media(max-width:1000px) {
+      #hint {display:none}
+      #profile {width:227px}
+      #quest {max-width:28vw}
+      #bossPanel {font-size:14px;width:34%}
+      .portrait {width:50px}
+      #skills {gap:10px}
+      #skills button {width:63px;height:63px}
+      #skills #strike {width:74px;height:74px}
     }
-    #hp {
-      height: 8px;
-      background: linear-gradient(90deg, #a73028, #ff7952);
+    @media(pointer:coarse),(max-width:760px),(max-height:540px) {
+      :root {--gap:10px}
+      article {padding:6px 10px;gap:9px}
+      .line b {font-size:14px}
+      #profile {width:min(214px,46vw)}
+      .portrait {width:46px}
+      .rank {width:18px;height:18px}
+      .rank span {font:700 12px/17px Arial}
+      #bar {height:13px;margin:3px 0}
+      #stats {line-height:13px;font-size:10px}
+      #xp,#rune,#ally {font-size:10px;margin-top:3px}
+      .money {font-size:11px}
+      #quest {padding:9px 10px;max-width:min(218px,45vw)}
+      #quest svg {width:20px;height:20px}
+      #quest small {font-size:10px;letter-spacing:.8px}
+      #goal {font-size:12px}
+      #hint,#skills kbd,#tools span,#use kbd,#skills:before {display:none}
+      #tools {left:50%;right:auto;transform:translateX(-50%);gap:5px}
+      #tools button {min-width:42px;height:42px;border-radius:50%}
+      #tools button:after {content:none}
+      #tools #home.exit span {display:block;font-size:10px}
+      #tools #home.exit {width:auto;border-radius:6px;flex-direction:row}
+      #skills {left:auto;right:13px;transform:none;bottom:14px;gap:9px}
+      #skills button {width:56px;height:56px;font-size:10px;padding:0}
+      #skills #strike {width:67px;height:67px}
+      #skills svg {width:22px;height:22px}
+      #strike svg {width:28px;height:28px}
+      #use {left:auto;right:15px;transform:none;bottom:94px;min-width:84px}
+      #msg,#use:not([hidden])~#msg {top:12px;bottom:auto;font:13px/1.25 Arial;max-width:38vw;padding:6px 12px;background:#06101ee8}
+      .inArena #msg,.inArena #use:not([hidden])~#msg {top:58px;bottom:auto}
+      #bossPanel {width:36vw;padding:4px 0;font-size:13px}
+      dialog {padding:15px}
     }
-    #tools {
-      position: absolute;
-      right: 14px;
-      bottom: 16px;
-      display: flex;
-      align-items: end;
-      gap: 7px;
+    @media(max-width:730px) {
+      #quest svg {display:none}
+      #profile {width:min(175px,46vw);padding-left:6px}
+      .portrait {width:36px}
+      #xp {font-size:9px}
+      .line b {font-size:13px}
+      #quest {max-width:min(170px,46vw)}
+      #msg,#use:not([hidden])~#msg {max-width:34vw}
+      #tools {left:43%}
     }
-    #strike {
-      border-radius: 50%;
-      width: 76px;
-      height: 76px;
-      background: linear-gradient(#833c22, #381b18);
-      border: 2px solid #e1b470;
+    @media(max-width:575px) {
+      #profile {border-radius:6px}
+      .portrait {display:none}
+      #profile {padding:8px}
+      #profile .info b:after {content:" · Nv " attr(data-lv);color:var(--gold);font:600 10px Arial}
+      #bossPanel {width:70vw;top:110px}
+      #tools {left:auto;right:12px;bottom:100px;transform:none}
+      #use {bottom:154px}
+      #msg,#use:not([hidden])~#msg,.inArena #msg,.inArena #use:not([hidden])~#msg {top:auto;bottom:215px;max-width:90vw}
+      #skills {gap:8px}
     }
-    #pad {
-      pointer-events: auto;
-      position: absolute;
-      bottom: 22px;
-      left: 26px;
-      width: 108px;
-      height: 108px;
-      border-radius: 50%;
-      border: 1px solid #e9c38c99;
-      background: #09171b66;
+    @media(max-width:359px) {
+      #skills button {width:49px;height:49px;font-size:9px}
+      #skills #strike {width:54px;height:54px}
+      #pad {transform:scale(.82);transform-origin:bottom left}
     }
-    #nub {
-      position: absolute;
-      inset: 32px;
-      background: #ffdda65c;
-      border: 1px solid #ffdda6;
-      border-radius: 50%;
+    @media(orientation:portrait) {
+      #menu {padding:0 0 5dvh;align-items:flex-end;justify-content:center;background:linear-gradient(transparent 20%,#020c2090 37%,#041020f7 68%)}
+      #cover {width:86vw}
+      h1 {font-size:min(15vw,8.5dvh)}
+      .chapterline {font-size:10px}
+      #cover p {font-size:15px;margin-bottom:2.5dvh}
     }
-    #msg {
-      position: absolute;
-      bottom: 27%;
-      left: 50%;
-      transform: translateX(-50%);
-      text-align: center;
-      text-shadow: 0 2px 3px black;
-      background: #061417dc;
-      padding: 10px;
+    @media(max-height:540px) and (orientation:landscape) {
+      #cover {width:39vw}
+      h1 {font-size:min(7vw,10.4dvh);margin:.18em 0}
+      .chapterline {font-size:9px}
+      #cover p {font-size:13px;line-height:1.3;margin-bottom:2vh}
+      #cover button {margin-bottom:6px;min-height:36px;font-size:10px;letter-spacing:1px;padding:6px}
+      #cover #reset {min-height:25px;padding:3px}
     }
-    #msg:empty {
-      display: none;
-    }
-    #hint {
-      position: absolute;
-      left: 18px;
-      bottom: 22px;
-      text-shadow: 0 1px 3px black;
-    }
-    [hidden] {
-      display: none !important;
-    }
-    @media (pointer: fine) {
-      #pad {
-        display: none;
+    @media(min-width:761px) and (min-height:541px) and (pointer:fine) {
+      .inArena #msg,.inArena #use:not([hidden])~#msg {
+        top:calc(var(--gap) + 55px);bottom:auto;max-width:42vw;font-size:14px;
       }
+      .inArena #use {left:78%;bottom:114px}
     }
-    @media (pointer: coarse), (max-width: 800px) {
-      #hint {
-        display: none;
-      }
-      article {
-        padding: 7px;
-        font-size: 12px;
-      }
-      small {
-        font-size: 9px;
-        letter-spacing: 1px;
-      }
-      button {
-        padding: 9px;
-        font-size: 12px;
-      }
-      #tools {
-        max-width: 55vw;
-        flex-wrap: wrap-reverse;
-        justify-content: end;
-      }
-      #strike {
-        width: 61px;
-        height: 61px;
-      }
-      p {
-        font-size: 13px;
-      }
-      #msg {
-        bottom: 36%;
-      }
+    @media(min-width:576px) and (max-width:644px) {
+      #tools {left:42%}
+      #bossPanel {font-size:12px;width:32vw}
+      #msg,#use:not([hidden])~#msg {max-width:32vw}
     }
-    @media (orientation: portrait) {
-      h1 {
-        font-size: 14vw;
-      }
-      #menu {
-        background: linear-gradient(0deg, #031014ef, transparent);
-        justify-content: end;
-        padding-bottom: 9vh;
-      }
+    @media(max-height:460px) {
+      #forge {padding:11px 14px}
+      #forge h2 {margin:3px 0;font-size:20px}
+      #forge p {font-size:13px;margin:6px 0}
+      #forge button {margin:4px 0;padding:8px 12px}
     }
-
-    #bag {
-      background: #081b20f7;
-      color: #ffe6be;
-      border: 1px solid #ac854d;
-      width: min(430px, 94vw);
-      max-height: 88vh;
-      overflow: auto;
-      touch-action: pan-y;
-      padding: 18px;
+    @media(prefers-reduced-motion:reduce) {
+      #hp,#xpFill {transition:none}
+      #floats {display:none}
     }
-    #bag::backdrop {
-      background: #02090c9e;
-    }
-    #bag * {
-      touch-action: pan-y;
-    }
-    #bag h2 {
-      margin: 0 0 10px;
-      font-weight: 400;
-    }
-    #items button {
-      display: block;
-      width: 100%;
-      text-align: left;
-      margin: 7px 0;
-    }
-    #items button:disabled {
-      color: #8fe9cb;
-      border-color: #428979;
-    }
-    #xp {
-      font: 11px Arial;
-      color: #84dbc5;
-      margin-top: 4px;
-    }
-    #close {
-      float: right;
-    }
-    #tools {
-      max-width: 60vw;
-    }
-
-    #party {
-      margin-top: 8px;
-      letter-spacing: 1px;
-    }
-    #room {
-      color: #ffedce;
-      background: linear-gradient(135deg, #102d31, #071118);
-      width: min(490px, 94vw);
-      border: 1px solid #cba66b;
-      max-height: 92dvh;
-      padding: 20px;
-      overflow: auto;
-    }
-    #room::backdrop {
-      background: #031216bf;
-    }
-    #room,
-    #room * {
-      touch-action: pan-y;
-    }
-    #room h2 {
-      margin: 8px 0;
-      color: #ffdfa2;
-      font-weight: 400;
-    }
-    #room p {
-      font: 14px/1.45 Arial;
-      color: #d2dedb;
-      margin: 10px 0;
-    }
-    #room textarea {
-      display: block;
-      user-select: text;
-      touch-action: auto;
-      width: 100%;
-      background: #041217;
-      color: #a0ecdb;
-      border: 1px solid #587365;
-      padding: 9px;
-      height: 58px;
-      margin: 9px 0;
-      font: 13px monospace;
-    }
-    #room label {
-      font: 13px Arial;
-      color: #e6e2d6;
-    }
-    #room button {
-      margin: 3px 0;
-    }
-    #room button:disabled {
-      opacity: 0.5;
-    }
-    #room #status {
-      color: #95efda;
-    }
-    #cancelRoom {
-      float: right;
-    }
-    #ally {
-      color: #8ff3e0;
-      font: 12px Arial;
-      margin-top: 5px;
-    }
-    #group {
-      padding: 9px;
-    }
-    @media (max-height: 480px) {
-      #menu h1 {
-        font-size: 10vh;
-      }
-      #menu p {
-        margin-bottom: 5px;
-      }
-      #play,
-      #party,
-      #reset {
-        padding: 9px 18px;
-      }
-      #room {
-        padding: 12px;
-      }
-    }
-    @media (max-width: 430px) {
-      #tools {
-        max-width: 56vw;
-        gap: 3px;
-      }
-      #tools button:not(#strike) {
-        padding: 7px;
-      }
-      #quest {
-        max-width: 46vw;
-      }
-      #profile {
-        left: 6px;
-      }
-      #quest {
-        right: 6px;
-      }
-    }
-    #forge {
-      width: min(380px, 82vw);
-      max-height: 80dvh;
-      color: #fff3d8;
-      background: linear-gradient(140deg,#173233,#081317);
-      border: 1px solid #c69c5d;
-    }
-    #forge, #forge * { touch-action: pan-y }
-    #forge::backdrop { background: #031115bc }
-    #forge button { width:100%; text-align:left; margin:4px 0 }
-    #forge span { color:#c3d7ce; font-weight:400; line-height:1.7 }
-    #rune { color:#87efd4 }
-    #dodge { min-width: 68px; color:#9affdf; border-color:#539c8e }
-    @media(max-width:1200px) { #hint { display:none } }
-    .inArena #msg { top: 8px; bottom:auto; max-width:36vw; font-size:13px; padding:6px }
-    @media(max-width:660px) { .inArena #msg { top:105px; max-width:82vw; width:fit-content } }
-    #boss { width:100%; height:12px; accent-color:#f3794c; display:block }
-    #loot { color:#83edd0; margin-bottom:5px }
   </style>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="metal" x2="1" y2="0.4">
+        <stop stop-color="#fff2b6"/><stop offset=".34" stop-color="#edb561"/><stop offset=".63" stop-color="#a65e28"/><stop offset="1" stop-color="#fbd698"/>
+      </linearGradient>
+      <linearGradient id="iron" x2=".8" y2="1">
+        <stop stop-color="#c7e3f5"/><stop offset=".28" stop-color="#6381a8"/><stop offset=".55" stop-color="#243047"/><stop offset="1" stop-color="#101722"/>
+      </linearGradient>
+      <symbol id="helmet" viewBox="0 0 80 80">
+        <path fill="#761e26" d="M15 62 32 52h19l15 12-16 15H29z"/>
+        <path fill="#d0382d" d="M32 21 29 12l6-8L50 2l12 8 3 12-5 14-5-13-9-5-5 7z"/>
+        <path fill="#ff9565" d="m32 19-2-8 8-7 9-1-8 5-3 11z"/>
+        <path fill="url(#iron)" stroke="#d69942" d="M20 41q-1-21 17-24 21-2 24 19l-2 20-17 14-18-10z"/>
+        <path fill="#090e1a" d="m21 38 36-5-7 25-16 6-12-10z"/>
+        <path fill="#fff0ad" d="m21 39 12 3-2 4-9-4zm16 4 15-6-4 6-10 4z"/>
+        <path fill="url(#metal)" d="M17 35l13-1 4-19 5 1-1 18 22-5 3 6-26 6-2 23-5-4 1-20-13-1z"/>
+        <path fill="url(#metal)" d="m20 40 5 4 2 16 4 7-10-10zm34-1 6-2-3 21-19 11 6-9z"/>
+        <path fill="#9cfce6" d="m35 27 3 7-4 6-3-6z"/>
+        <path fill="#354261" stroke="#dcaa65" d="m12 64 7-7 12 12 9 8zm39 11 6-15 9-4 4 7z"/>
+      </symbol>
+      <symbol id="coin" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" fill="url(#metal)"/>
+        <circle cx="12" cy="12" r="7" fill="#99561d" stroke="#ffe0a0"/>
+        <path fill="#ffdf89" d="M12 6l4 6-4 6-4-6z"/>
+      </symbol>
+      <symbol id="bellIcon" viewBox="0 0 32 32">
+        <path d="M12 7q0-6 4-6t4 6M4 24c8-6 0-18 12-18s4 12 12 18H4Zm8 3q4 6 8 0" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path fill="currentColor" d="M16 9l2 6-2 5-2-5zM9 19h14l1 2H8z"/>
+      </symbol>
+      <symbol id="swords" viewBox="0 0 32 32">
+        <g fill="currentColor">
+          <path d="m3 2 6 2 15 17-3 3L4 8zm26 0-6 2-6 7 4 4 7-7zM12 17l3 3-4 5-4-4z"/>
+          <path stroke="currentColor" stroke-width="2.3" stroke-linecap="round" d="m5 18 9 9M7 25l-4 4m15-2 9-9m-2 7 4 4"/>
+          <circle cx="3" cy="29" r="2"/><circle cx="29" cy="29" r="2"/>
+        </g>
+        <path d="m5 5 16 16M27 5l-8 8" stroke="#81532c"/>
+      </symbol>
+      <symbol id="flask" viewBox="0 0 32 32">
+        <path d="M12 7v5a9 9 0 1 0 8 0V7M10 7h12M12 3h8" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.4"/>
+        <path d="M9 19q3-3 7 0t7-1a7 7 0 1 1-14 1" fill="currentColor"/>
+        <path d="M12 21v2" stroke="#fff" stroke-linecap="round" stroke-width="2"/>
+      </symbol>
+      <symbol id="dash" viewBox="0 0 32 32">
+        <path fill="currentColor" d="m1 8 15 7L5 14zm3 9 12 1-9 4zM15 3l15 13-18 14 10-14zM9 5l10 11L9 27l5-11z"/>
+      </symbol>
+      <symbol id="bagIcon" viewBox="0 0 32 32">
+        <path d="M7 28Q4 28 5 21L7 9q1-3 5-3h8q4 0 5 4l2 14q0 4-3 4ZM12 6V3h8v3M6 12l10 5 10-5M10 26v-6h12v6" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2.3"/>
+        <path d="M16 12l3 4-3 4-3-4z" fill="currentColor"/>
+      </symbol>
+      <symbol id="team" viewBox="0 0 32 32">
+        <g stroke="currentColor" stroke-width="2.2" fill="none"><circle cx="12" cy="11" r="5"/><path d="M3 27q0-9 9-9t9 9H3ZM19 5a5 5 0 1 1 1 10m2 3q7 0 7 8h-5"/></g>
+      </symbol>
+      <symbol id="turn" viewBox="0 0 32 32">
+        <path stroke="currentColor" fill="none" stroke-width="2.3" d="M22 10A11 8 0 1 0 27 19M17 4l6 6-7 5"/>
+        <path fill="currentColor" d="m13 16 6 0-3 8z"/>
+      </symbol>
+      <symbol id="menuIcon" viewBox="0 0 32 32">
+        <path d="M5 8h22M5 16h22M5 24h22" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+      </symbol>
+    </defs>
+  </svg>
   <section id="menu">
-    <small>✦ &nbsp; CAPÍTULO I &nbsp; / &nbsp; VIGÍLIA</small>
-    <h1>SINOS<br /><span>DO</span> ABISMO</h1>
-    <p>
-      A maré trouxe os mortos de volta.<br />Liberte Iara e desperte o sino.
-    </p>
-    <button id="play">ENTRAR EM VIGÍLIA</button
-    ><button id="party">JOGAR EM DUPLA</button
-    ><button id="reset" hidden>Novo jogo</button>
+    <div id="cover">
+      <small class="chapterline">Capítulo I &nbsp;·&nbsp; Vigília</small>
+      <h1>Sinos <span>do</span> Abismo</h1>
+      <p>A maré trouxe os mortos de volta.<br>Liberte Iara e desperte o sino.</p>
+      <button id="play"><svg aria-hidden="true"><use href="#swords"/></svg>Entrar em Vigília</button>
+      <button id="party"><svg aria-hidden="true"><use href="#team"/></svg>Jogar em dupla</button>
+      <button id="reset" hidden>Novo jogo</button>
+      <p id="graphicsError" role="alert" hidden>Não foi possível iniciar o 3D. Ative a aceleração gráfica do navegador ou use um dispositivo com WebGL.</p>
+    </div>
   </section>
   <section id="hud" hidden>
     <article id="profile">
-      <small>FERRANTE · NV <span id="level"></span></small>
-      <div id="bar"><div id="hp"></div></div>
-      <div id="stats"></div>
-      <div id="xp"></div>
-      <div id="ally" hidden></div>
+      <div class="portrait">
+        <svg aria-hidden="true"><use href="#helmet"/></svg>
+        <div class="rank" title="Nível"><span id="level"></span></div>
+      </div>
+      <div class="info">
+        <div class="line"><b id="heroName">Ferrante</b><span class="money"><svg aria-hidden="true"><use href="#coin"/></svg><span id="coins"></span></span></div>
+        <div id="bar"><div id="hp"></div><span id="stats"></span></div>
+        <div id="xpTrack"><div id="xpFill"></div></div>
+        <div id="xp"></div>
+        <div id="ally" hidden></div>
+      </div>
     </article>
     <article id="quest">
-      <small id="chapter">◆ A ÚLTIMA BADALADA</small>
-      <progress id="boss" aria-label="Vida do Guardião" hidden max="6000"></progress><div id="goal"></div><div id="rune"></div>
+      <svg aria-hidden="true"><use href="#bellIcon"/></svg>
+      <div>
+        <small id="chapter"></small>
+        <div id="goal"></div>
+        <div id="rune"></div>
+      </div>
     </article>
-    <div id="hint">
-      WASD · Espaço ataca · Shift esquiva · E interage · Q cura · R gira · I mochila
+    <div id="bossPanel" hidden>
+      <div>Guardião da Eclusa <span id="bossLife"></span></div>
+      <progress id="boss" aria-label="Vida do Guardião" hidden max="6000"></progress>
     </div>
     <div id="pad"><div id="nub"></div></div>
-    <div id="tools">
-      <button id="group">Dupla</button><button id="openBag">Mochila</button
-      ><button id="home">☰</button><button id="rotate">↻</button
-      ><button id="heal">Curar</button><button id="use">Sino</button
-      ><button id="dodge">Esquiva</button><button id="strike">Atacar</button>
+    <div id="hint">WASD ou clique para mover · I para mochila · R para girar</div>
+    <nav id="tools" aria-label="Opções">
+      <button id="group" title="Dupla" aria-label="Dupla"><svg aria-hidden="true"><use href="#team"/></svg><span>Dupla</span></button>
+      <button id="openBag" title="Mochila (I)" aria-label="Mochila"><svg aria-hidden="true"><use href="#bagIcon"/></svg><span>Mochila</span></button>
+      <button id="rotate" title="Girar câmera (R)" aria-label="Girar câmera"><svg aria-hidden="true"><use href="#turn"/></svg><span>Girar</span></button>
+      <button id="home" title="Menu (Esc)"><svg aria-hidden="true"><use href="#menuIcon"/></svg><span id="homeText">Menu</span></button>
+    </nav>
+    <div id="skills">
+      <button id="heal" title="Curar (Q)"><svg aria-hidden="true"><use href="#flask"/></svg><span id="healText">Curar</span><kbd>Q</kbd></button>
+      <button id="strike" title="Mantenha pressionado para atacar"><svg aria-hidden="true"><use href="#swords"/></svg><span>Atacar</span><kbd>Espaço</kbd></button>
+      <button id="dodge" title="Esquivar (Shift)"><svg aria-hidden="true"><use href="#dash"/></svg><span id="dodgeText">Esquiva</span><kbd>Shift</kbd></button>
     </div>
-    <div id="msg"></div>
+    <button id="use"><kbd>E</kbd><span id="action">Sino</span></button>
+    <div id="msg" role="status"></div>
+    <div id="floats" aria-hidden="true"></div>
   </section>
   <dialog id="forge" aria-labelledby="smithName">
     <small>OFICINA DE VIGÍLIA</small>
@@ -476,5 +450,5 @@
     </p>
   </dialog>
   <script src="vendor/three.min.js"></script>
-  <script src="game.js?v=5"></script>
+  <script src="game.js?v=6"></script>
 </html>
