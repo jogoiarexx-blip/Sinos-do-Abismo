@@ -264,6 +264,7 @@ const hero = actor(),
     weapon: 0,
     armor: 0,
     spent: 0,
+    duoKills: 0,
   });
 let save = fresh(),
   running = false,
@@ -306,10 +307,14 @@ const encounters = [
   [43, 0, "Capitão da eclusa", 260, 6],
 ];
 const xp = () =>
-  save.kills * 30 + Number(save.win) * 40 + save.fallen.length * 60;
+  save.duoKills * 30 +
+  save.kills * 30 +
+  Number(save.win) * 40 +
+  save.fallen.length * 60;
 const level = () =>
   1 + Number(xp() >= 130) + Number(xp() >= 250) + Number(xp() >= 430);
 const coins = () =>
+  save.duoKills * 25 +
   save.kills * 25 +
   Number(save.win) * 100 +
   save.fallen.length * 40 -
@@ -444,7 +449,7 @@ function ui() {
       ? "Derrote os afogados · " + save.kills + "/3"
       : "Volte ao sino e use E";
   $("use").hidden = save.kills < 3 || save.win;
-  $("reset").hidden = !(save.kills || save.win);
+  $("reset").hidden = !(save.kills || save.win || save.duoKills);
 }
 function start(reset) {
   if (reset) {
@@ -488,6 +493,10 @@ function clear() {
   $("nub").style.transform = "";
 }
 $("home").onclick = () => {
+  if (duo.active) {
+    leaveDuo("Você voltou ao modo solo.");
+    return;
+  }
   clear();
   running = false;
   $("menu").hidden = false;
@@ -496,6 +505,10 @@ $("home").onclick = () => {
   angle = 0.42;
 };
 function heal() {
+  if (duo.active) {
+    duo.heal = true;
+    return;
+  }
   if (save.potions && hero.hp < 100) {
     hero.hp = Math.min(100, hero.hp + 45);
     save.potions--;
@@ -504,6 +517,7 @@ function heal() {
   }
 }
 function ring() {
+  if (duo.active) return;
   if (save.kills !== 3 || save.win) return;
   if (hero.p.distanceTo(bell.position) > 3.4)
     return say("Chegue mais perto do sino");
@@ -513,13 +527,14 @@ function ring() {
   spawnMarsh();
   persist();
   ui();
-  say("Missão concluída! Nível 2 · Espada +1 · 100 moedas");
+  say("Missão concluída! Nível " + level() + " · Espada +1 · 100 moedas");
 }
 $("heal").onclick = heal;
 $("use").onclick = ring;
 $("rotate").onclick = () => (angle += Math.PI / 2);
 onkeydown = (e) => {
-  if (!running || e.repeat) return;
+  if (!running || e.repeat || $("room").open) return;
+  if (duo.active && e.code === "KeyI") return;
   if (e.code === "KeyI") {
     if ($("bag").open) $("bag").close();
     else $("openBag").click();
@@ -694,7 +709,8 @@ function frame(ms) {
   let t = ms / 1000,
     dt = Math.min(0.05, t - last);
   last = t;
-  if (running && !$("bag").open) tick(dt, t);
+  if (duo.active) duoFrame(dt, t);
+  else if (running && !$("bag").open && !$("room").open) tick(dt, t);
   else arrow.visible = false;
   let aspect = innerWidth / innerHeight,
     h = running ? Math.max(6, 5 / aspect) : Math.max(5, 4 / aspect);
@@ -714,3 +730,492 @@ function frame(ms) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+// CP03. One browser simulates the expedition. The other sends controls only.
+const duo = { active: false },
+  protocol = "SDA3",
+  hint = $("hint").textContent;
+let link = null;
+function statusText(s) {
+  $("status").textContent = s;
+}
+function disposeLink() {
+  const old = link;
+  link = null;
+  if (!old) return;
+  clearTimeout(old.expiry);
+  clearInterval(old.watch);
+  old.dc?.close();
+  old.pc.close();
+}
+function resetRoom(msg = "Escolham quem vai hospedar a sala.") {
+  disposeLink();
+  $("choices").hidden = false;
+  $("inbox").hidden = $("outbox").hidden = true;
+  $("incoming").value = $("out").value = "";
+  $("applyCode").disabled = false;
+  $("copyCode").textContent = "Copiar código";
+  statusText(msg);
+}
+$("party").onclick = $("group").onclick = () => {
+  clear();
+  resetRoom();
+  $("room").showModal();
+};
+$("cancelRoom").onclick = () => $("room").close();
+$("room").onclose = () => {
+  if (!duo.active) disposeLink();
+};
+$("copyCode").onclick = async () => {
+  $("out").select();
+  try {
+    await navigator.clipboard.writeText($("out").value);
+    $("copyCode").textContent = "Código copiado";
+  } catch {
+    statusText("Selecione o código acima e use a opção Copiar do navegador.");
+  }
+};
+function failLink(l, msg) {
+  if (l !== link) return;
+  if (duo.active) leaveDuo(msg);
+  else resetRoom(msg);
+}
+function createLink(host) {
+  if (!window.RTCPeerConnection) {
+    statusText("Este navegador não oferece WebRTC. Use o modo solo.");
+    return;
+  }
+  const pc = new RTCPeerConnection({
+    iceServers: $("stun").checked
+      ? [{ urls: "stun:stun.l.google.com:19302" }]
+      : [],
+  });
+  const l = (link = {
+    pc,
+    host,
+    nonce: Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"),
+    expires: Date.now() + 300000,
+  });
+  $("choices").hidden = true;
+  l.expiry = setTimeout(
+    () => failLink(l, "Convite expirado. Gere outro código."),
+    300000,
+  );
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === "failed")
+      failLink(l, "Não foi possível manter a conexão direta.");
+  };
+  return l;
+}
+async function makeCode(l) {
+  const pc = l.pc;
+  await pc.setLocalDescription(
+    l.host ? await pc.createOffer() : await pc.createAnswer(),
+  );
+  if (pc.iceGatheringState !== "complete")
+    await new Promise((resolve) => {
+      const finish = () => {
+        clearTimeout(timeout);
+        pc.removeEventListener("icegatheringstatechange", change);
+        resolve();
+      };
+      const change = () => {
+        if (pc.iceGatheringState === "complete") finish();
+      };
+      const timeout = setTimeout(finish, 8500);
+      pc.addEventListener("icegatheringstatechange", change);
+    });
+  if (l !== link || duo.active) return;
+  const { type, sdp } = pc.localDescription;
+  if (!sdp.includes("a=candidate:"))
+    return failLink(
+      l,
+      "Nenhuma rota de rede disponível. Confira a conexão, ative STUN ou volte ao solo.",
+    );
+  $("out").value =
+    protocol +
+    "." +
+    btoa(JSON.stringify({ type, sdp, nonce: l.nonce, expires: l.expires }));
+  $("outbox").hidden = false;
+  $("inbox").hidden = !l.host;
+  $("incoming").placeholder = "Cole a resposta do amigo";
+  $("applyCode").textContent = "Confirmar resposta";
+  statusText(
+    l.host
+      ? "1. Envie o convite ao amigo. 2. Cole a resposta dele no último campo."
+      : "Envie sua resposta ao anfitrião e mantenha esta tela aberta.",
+  );
+}
+$("host").onclick = async () => {
+  const l = createLink(true);
+  if (!l) return;
+  statusText("Preparando convite…");
+  try {
+    bindChannel(l, l.pc.createDataChannel(protocol));
+    await makeCode(l);
+  } catch {
+    failLink(l, "Falha ao criar convite. Confira a rede e tente novamente.");
+  }
+};
+$("join").onclick = () => {
+  const l = createLink(false);
+  if (!l) return;
+  l.pc.ondatachannel = (e) => {
+    if (l.dc || e.channel.label !== protocol) {
+      e.channel.close();
+      return;
+    }
+    bindChannel(l, e.channel);
+  };
+  $("inbox").hidden = false;
+  $("incoming").placeholder = "Cole o convite do anfitrião";
+  $("applyCode").textContent = "Gerar resposta";
+  statusText("Cole o convite recebido e devolva o código de resposta.");
+};
+$("applyCode").onclick = async () => {
+  const l = link;
+  if (!l || duo.active) return;
+  let data;
+  try {
+    const raw = $("incoming").value.replace(/\s/g, "");
+    if (!raw.startsWith(protocol + ".")) throw Error();
+    data = JSON.parse(atob(raw.slice(protocol.length + 1)));
+    if (
+      data.type !== (l.host ? "answer" : "offer") ||
+      typeof data.sdp !== "string" ||
+      typeof data.nonce !== "string" ||
+      (l.host && data.nonce !== l.nonce) ||
+      !data.sdp.includes("m=application") ||
+      data.sdp.match(/^m=(?!application)/m) ||
+      !Number.isFinite(data.expires) ||
+      data.expires < Date.now() ||
+      data.expires > Date.now() + 320000
+    )
+      throw Error();
+  } catch {
+    statusText(
+      "Código inválido, expirado ou de outra versão. Confira e cole novamente.",
+    );
+    return;
+  }
+  $("applyCode").disabled = true;
+  statusText("Conectando…");
+  try {
+    await l.pc.setRemoteDescription({ type: data.type, sdp: data.sdp });
+    if (l !== link) return;
+    if (!l.host) {
+      l.nonce = data.nonce;
+      l.expires = data.expires;
+      await makeCode(l);
+    } else if (!duo.active) {
+      clearTimeout(l.expiry);
+      l.expiry = setTimeout(
+        () =>
+          failLink(
+            l,
+            "Sem conexão em 30 segundos. Tente inverter o anfitrião.",
+          ),
+        30000,
+      );
+    }
+  } catch {
+    failLink(l, "Não foi possível abrir esta sala. Gere um novo convite.");
+  }
+};
+function sendPacket(packet) {
+  const dc = link?.dc;
+  if (dc?.readyState === "open" && dc.bufferedAmount < 32768)
+    dc.send(JSON.stringify(packet));
+}
+function bindChannel(l, dc) {
+  l.dc = dc;
+  dc.onclose = () => failLink(l, "Conexão encerrada. Você voltou ao solo.");
+  dc.onerror = () => failLink(l, "Falha no canal da dupla.");
+  dc.onopen = () => {
+    if (l !== link) return;
+    clearTimeout(l.expiry);
+    l.last = performance.now();
+    l.watch = setInterval(() => {
+      if (performance.now() - l.last > 30000)
+        failLink(l, "A dupla ficou sem conexão.");
+    }, 2000);
+    beginDuo(l);
+  };
+  dc.onmessage = (e) => {
+    if (
+      l !== link ||
+      !duo.active ||
+      typeof e.data !== "string" ||
+      e.data.length > 2048
+    )
+      return;
+    try {
+      const data = JSON.parse(e.data);
+      if (l.host) {
+        if (!numbers(data, 4, 1)) return;
+        duo.input = data;
+        if (data[3]) duo.remoteHeal = true;
+      } else if (!receiveState(data)) return;
+      l.last = performance.now();
+    } catch {}
+  };
+}
+function numbers(a, len, max) {
+  return (
+    Array.isArray(a) &&
+    a.length === len &&
+    a.every((v) => Number.isFinite(v) && Math.abs(v) <= max)
+  );
+}
+function beginDuo(l) {
+  clear();
+  Object.assign(duo, {
+    active: true,
+    host: l.host,
+    paid: 0,
+    input: [0, 0, 0, 0],
+    heal: false,
+    remoteHeal: false,
+    elapsed: 0,
+    step: 0,
+    received: null,
+  });
+  $("room").close();
+  if (!running) start(false);
+  duo.old = {
+    position: hero.p.clone(),
+    hp: hero.hp,
+    heading: hero.root.rotation.y,
+  };
+  for (const m of mobs) m.root.visible = false;
+  const friend = actor();
+  part(friend.body, "#6affea", 0, 2.55, 0, 0.18, 0.32, 0.18, gem);
+  friend.arm.children[1].material = emerald;
+  duo.friend = friend;
+  duo.players = l.host ? [hero, friend] : [friend, hero];
+  duo.players.forEach((a, i) => {
+    a.p.set(5, 0, i ? 0.75 : -0.75);
+    a.hp = 100;
+    a.cd = a.rest = 0;
+    a.root.rotation.y = Math.PI / 2;
+  });
+  duo.foes = [10, 14, 19].map((x, i) => {
+    const a = actor(true);
+    a.p.set(x, 0, 0);
+    a.hp = a.max = 100 + i * 50;
+    if (i === 2) {
+      a.root.scale.setScalar(1.32);
+      part(a.body, gold, 0, 2, 0.02, 0.51, 0.22, 0.51, round);
+    }
+    a.bar = part(a.root, "#ff714c", 0, 2.5, 0, 1.1, 0.08, 0.09);
+    return a;
+  });
+  $("menu").hidden = true;
+  $("group").hidden = $("openBag").hidden = $("use").hidden = true;
+  $("home").textContent = "Sair da dupla";
+  $("hint").textContent = "WASD ou clique · Espaço ataca · Q cura · R gira";
+  $("ally").hidden = false;
+  duoHud();
+  say("Dupla conectada! Siga a ponte com seu aliado.");
+}
+function leaveDuo(msg) {
+  if (!duo.active) return;
+  duo.active = false;
+  disposeLink();
+  clear();
+  scene.remove(duo.friend.root, ...duo.foes.map((a) => a.root));
+  for (const m of mobs) m.root.visible = m.hp > 0;
+  hero.p.copy(duo.old.position);
+  hero.hp = duo.old.hp;
+  hero.root.rotation.y = duo.old.heading;
+  hero.arm.rotation.y = 0;
+  $("home").textContent = "☰";
+  $("group").hidden = $("openBag").hidden = false;
+  $("ally").hidden = true;
+  $("hint").textContent = hint;
+  ui();
+  say(msg);
+}
+function duoHud() {
+  ui();
+  $("use").hidden = true;
+  $("chapter").textContent =
+    duo.paid === 3 ? "◆ PONTE PROTEGIDA" : "◆ A GUARDA DA PONTE";
+  $("goal").textContent =
+    duo.paid === 3
+      ? "Use Sair da dupla · +90 XP · +75 moedas"
+      : "Sentinelas · " + duo.paid + "/3";
+  $("ally").textContent =
+    (duo.host ? "Anfitrião" : "Visitante") +
+    " · Aliado " +
+    duo.friend.hp +
+    " PV";
+  $("heal").textContent =
+    hero.rest > 0 ? "Cura " + Math.ceil(hero.rest) + "s" : "Curar";
+}
+function rewardDuo() {
+  const count = duo.foes.filter((m) => m.hp <= 0).length;
+  if (count <= duo.paid) return;
+  save.duoKills += count - duo.paid;
+  duo.paid = count;
+  if (duo.host) sendPacket(packState());
+  say(
+    count === 3
+      ? "Ponte protegida! Recompensas na sua campanha."
+      : "+30 XP · +25 moedas para cada jogador",
+  );
+  persist();
+}
+function controls() {
+  const x = stick[0] + Number(!!keys.KeyD) - Number(!!keys.KeyA),
+    z = stick[1] + Number(!!keys.KeyS) - Number(!!keys.KeyW);
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  let dx = x * c + z * s,
+    dz = z * c - x * s;
+  const attack = Number(!!(hold || keys.Space));
+  if (x || z) target = null;
+  else if (target) {
+    if (hero.p.distanceTo(target) < 0.24) target = null;
+    else if (
+      !attack ||
+      !duo.foes.some((a) => a.hp > 0 && a.p.distanceTo(hero.p) < 2.25)
+    ) {
+      dx = target.x - hero.p.x;
+      dz = target.z - hero.p.z;
+    }
+  }
+  const scale = Math.max(1, Math.hypot(dx, dz));
+  return [dx / scale, dz / scale, attack, Number(duo.heal)];
+}
+function nearest(a, others) {
+  let d = Infinity,
+    b = null;
+  for (const o of others) {
+    const dist = o.p.distanceTo(a.p);
+    if (o.hp > 0 && dist < d) {
+      b = o;
+      d = dist;
+    }
+  }
+  return [b, d];
+}
+function simulateDuo(dt, t) {
+  const input = controls();
+  const other = performance.now() - link.last < 600 ? duo.input : [0, 0, 0, 0];
+  for (const [i, a] of duo.players.entries()) {
+    const [x, z, attack] = i ? other : input;
+    move(a, x, z, dt * 5, t);
+    a.p.x = Math.min(22, a.p.x);
+    a.cd = Math.max(0, a.cd - dt);
+    a.rest = Math.max(0, a.rest - dt);
+    if ((i ? duo.remoteHeal : duo.heal) && a.rest === 0 && a.hp < 100) {
+      a.rest = 8;
+      a.hp = Math.min(100, a.hp + 40);
+    }
+    if (attack && a.cd === 0) {
+      a.cd = 0.42;
+      const [m, d] = nearest(a, duo.foes);
+      if (d < 2.75) {
+        a.root.rotation.y = Math.atan2(m.p.x - a.p.x, m.p.z - a.p.z);
+        m.hp = Math.max(0, m.hp - 25);
+      }
+    }
+  }
+  duo.heal = duo.remoteHeal = false;
+  for (const a of duo.foes) {
+    if (!a.hp) continue;
+    const [victim, d] = nearest(a, duo.players);
+    a.cd = Math.max(0, a.cd - dt);
+    if (d < 4.2 && d > 1.15)
+      move(a, victim.p.x - a.p.x, victim.p.z - a.p.z, dt * 1.95, t);
+    if (d < 1.55 && a.cd === 0) {
+      a.cd = 1.1;
+      victim.hp -= a.max === 200 ? 18 : 12;
+      if (victim.hp <= 0) {
+        victim.p.set(5, 0, 0);
+        victim.hp = 100;
+        if (victim === hero) target = null;
+      }
+    }
+  }
+}
+function packState() {
+  return [...duo.players, ...duo.foes].map((a) => [
+    a.p.x,
+    a.p.z,
+    a.root.rotation.y,
+    a.hp,
+    a.cd,
+    a.rest || 0,
+  ]);
+}
+function receiveState(data) {
+  if (
+    !Array.isArray(data) ||
+    data.length !== 5 ||
+    !data.every(
+      (v, i) =>
+        numbers(v, 6, 200) &&
+        v[0] >= -9 &&
+        v[0] <= 23 &&
+        Math.abs(v[1]) <= 6 &&
+        Number.isInteger(v[3]) &&
+        v[3] >= 0 &&
+        v[3] <= (i < 2 ? 100 : duo.foes[i - 2].max),
+    )
+  )
+    return false;
+  duo.received = data;
+  [...duo.players, ...duo.foes].forEach((a, i) => {
+    const [x, z, angle, hp, cd, rest] = data[i];
+    if (Math.hypot(x - a.p.x, z - a.p.z) > 3) {
+      a.p.set(x, 0, z);
+      if (a === hero) target = null;
+    }
+    a.root.rotation.y = angle;
+    a.hp = hp;
+    a.cd = cd;
+    a.rest = rest;
+  });
+  rewardDuo();
+  return true;
+}
+function duoFrame(dt, t) {
+  timer -= dt;
+  if (timer <= 0) $("msg").textContent = "";
+  if (duo.host) {
+    duo.step += dt;
+    while (duo.step >= 1 / 30) {
+      simulateDuo(1 / 30, t);
+      duo.step -= 1 / 30;
+    }
+    rewardDuo();
+  } else if (duo.received) {
+    [...duo.players, ...duo.foes].forEach((a, i) => {
+      const [x, z] = duo.received[i],
+        k = 1 - Math.exp(-25 * dt);
+      a.p.x += (x - a.p.x) * k;
+      a.p.z += (z - a.p.z) * k;
+    });
+  }
+  duo.elapsed += dt;
+  if (duo.elapsed >= 1 / 15) {
+    duo.elapsed %= 1 / 15;
+    sendPacket(duo.host ? packState() : controls());
+    if (!duo.host) duo.heal = false;
+    duoHud();
+  }
+  for (const a of duo.players) a.arm.rotation.y = Math.max(0, a.cd - 0.12) * 5;
+  for (const m of duo.foes) {
+    m.root.visible = m.hp > 0;
+    m.bar.scale.x = (1.1 * m.hp) / m.max;
+    m.arm.rotation.x = -Math.max(0, m.cd - 0.8) * 3;
+  }
+  const [dest, d] = nearest(hero, duo.foes);
+  arrow.visible = !!dest;
+  if (dest) {
+    arrow.position.copy(dest.p).sub(hero.p).clampLength(0, 3).add(hero.p);
+    arrow.position.y = (d > 3 ? 1.35 : 3.9) + Math.sin(t * 3) * 0.12;
+  }
+}

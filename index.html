@@ -3,7 +3,7 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"
-  /><title>Sinos do Abismo • Várzea das Correntes</title>
+  /><title>Sinos do Abismo • Dupla de Vigília</title>
   <style>
     * {
       box-sizing: border-box;
@@ -260,6 +260,108 @@
     #tools {
       max-width: 60vw;
     }
+
+    #party {
+      margin-top: 8px;
+      letter-spacing: 1px;
+    }
+    #room {
+      color: #ffedce;
+      background: linear-gradient(135deg, #102d31, #071118);
+      width: min(490px, 94vw);
+      border: 1px solid #cba66b;
+      max-height: 92dvh;
+      padding: 20px;
+      overflow: auto;
+    }
+    #room::backdrop {
+      background: #031216bf;
+    }
+    #room,
+    #room * {
+      touch-action: pan-y;
+    }
+    #room h2 {
+      margin: 8px 0;
+      color: #ffdfa2;
+      font-weight: 400;
+    }
+    #room p {
+      font: 14px/1.45 Arial;
+      color: #d2dedb;
+      margin: 10px 0;
+    }
+    #room textarea {
+      display: block;
+      user-select: text;
+      touch-action: auto;
+      width: 100%;
+      background: #041217;
+      color: #a0ecdb;
+      border: 1px solid #587365;
+      padding: 9px;
+      height: 58px;
+      margin: 9px 0;
+      font: 13px monospace;
+    }
+    #room label {
+      font: 13px Arial;
+      color: #e6e2d6;
+    }
+    #room button {
+      margin: 3px 0;
+    }
+    #room button:disabled {
+      opacity: 0.5;
+    }
+    #room #status {
+      color: #95efda;
+    }
+    #cancelRoom {
+      float: right;
+    }
+    #ally {
+      color: #8ff3e0;
+      font: 12px Arial;
+      margin-top: 5px;
+    }
+    #group {
+      padding: 9px;
+    }
+    @media (max-height: 480px) {
+      #menu h1 {
+        font-size: 10vh;
+      }
+      #menu p {
+        margin-bottom: 5px;
+      }
+      #play,
+      #party,
+      #reset {
+        padding: 9px 18px;
+      }
+      #room {
+        padding: 12px;
+      }
+    }
+    @media (max-width: 430px) {
+      #tools {
+        max-width: 56vw;
+        gap: 3px;
+      }
+      #tools button:not(#strike) {
+        padding: 7px;
+      }
+      #quest {
+        max-width: 46vw;
+      }
+      #profile {
+        left: 6px;
+      }
+      #quest {
+        right: 6px;
+      }
+    }
   </style>
   <section id="menu">
     <small>✦ &nbsp; CAPÍTULO I &nbsp; / &nbsp; VIGÍLIA</small>
@@ -268,6 +370,7 @@
       A maré trouxe os mortos de volta.<br />Defenda a ponte e desperte o sino.
     </p>
     <button id="play">ENTRAR EM VIGÍLIA</button
+    ><button id="party">JOGAR EM DUPLA</button
     ><button id="reset" hidden>Novo jogo</button>
   </section>
   <section id="hud" hidden>
@@ -276,6 +379,7 @@
       <div id="bar"><div id="hp"></div></div>
       <div id="stats"></div>
       <div id="xp"></div>
+      <div id="ally" hidden></div>
     </article>
     <article id="quest">
       <small id="chapter">◆ A ÚLTIMA BADALADA</small>
@@ -286,9 +390,10 @@
     </div>
     <div id="pad"><div id="nub"></div></div>
     <div id="tools">
-      <button id="openBag">Mochila</button><button id="home">☰</button
-      ><button id="rotate">↻</button><button id="heal">Curar</button
-      ><button id="use">Sino</button><button id="strike">Atacar</button>
+      <button id="group">Dupla</button><button id="openBag">Mochila</button
+      ><button id="home">☰</button><button id="rotate">↻</button
+      ><button id="heal">Curar</button><button id="use">Sino</button
+      ><button id="strike">Atacar</button>
     </div>
     <div id="msg"></div>
   </section>
@@ -299,6 +404,49 @@
     <div id="items"></div>
     <button id="buy">Comprar poção · 30 moedas</button>
   </dialog>
+
+  <dialog id="room">
+    <button id="cancelRoom">Fechar</button
+    ><small>COOPERATIVO · 2 JOGADORES</small>
+    <h2>A guarda da ponte</h2>
+    <p>
+      Derrotem três sentinelas. Cada jogador recebe 30 XP e 25 moedas por
+      vitória. As missões solo permanecem como estão.
+    </p>
+    <div id="choices">
+      <button id="host">Criar sala</button>
+      <button id="join">Entrar com convite</button>
+      <p>
+        <label
+          ><input type="checkbox" id="stun" checked /> Usar STUN do Google para
+          tentar conexão pela internet</label
+        >
+      </p>
+    </div>
+    <p id="status" role="status"></p>
+    <div id="outbox" hidden>
+      <textarea
+        id="out"
+        readonly
+        aria-label="Código para compartilhar"
+      ></textarea
+      ><button id="copyCode">Copiar código</button>
+    </div>
+    <div id="inbox" hidden>
+      <textarea
+        id="incoming"
+        maxlength="16000"
+        aria-label="Código recebido"
+        spellcheck="false"
+      ></textarea
+      ><button id="applyCode">Conectar</button>
+    </div>
+    <p>
+      Envie os códigos somente ao seu amigo. Eles podem conter endereços de rede
+      e expiram em 5 minutos. Se a rede bloquear a conexão direta, tente outra
+      rede ou volte ao solo.
+    </p>
+  </dialog>
   <script src="vendor/three.min.js"></script>
-  <script src="game.js?v=2"></script>
+  <script src="game.js?v=3"></script>
 </html>
