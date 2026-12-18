@@ -3,7 +3,7 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"
-  /><title>Sinos do Abismo • Vigília</title>
+  /><title>Sinos do Abismo • Galeria do Bronze</title>
   <style>
     :root {
       --ivory:#fff2d6;
@@ -273,6 +273,48 @@
       #hp,#xpFill {transition:none}
       #floats {display:none}
     }
+    #later {position:sticky;top:0;float:right;width:auto!important;margin:0 0 4px 6px!important}
+    .receipt {color:var(--mint);font:600 13px/1.5 Arial;background:#0c3338;border-left:3px solid #57cbb3;padding:9px 12px;margin:9px 0}
+    .bench {padding:10px 0;border-bottom:1px solid #856a46;margin-bottom:12px}
+    .bench h3 {font:20px Georgia;margin:4px 0}
+    .bench p {margin:5px 0}
+    #forge button:disabled {opacity:.65;cursor:default}
+    #altarMenu button,#echo button,#saveIssue button {width:100%;min-height:44px}
+    #risk b {color:#ffcb7a}
+    #echo blockquote {margin:12px 0;padding:14px 18px;background:#081321;font:italic 19px/1.5 Georgia;color:var(--gold)}
+    dialog button.primary {color:#1e1410;background:linear-gradient(120deg,#f8d594,#d7a359);text-align:center!important}
+    #pending {font:600 12px/1.4 Arial;color:#ffce82;margin-top:5px}
+    #quest:has(#pending:not([hidden])) #rune {display:none}
+    #gallerySignal {position:absolute;left:50%;top:var(--gap);transform:translateX(-50%);padding:7px 14px;
+      background:#061423de;border:1px solid #876d50;border-radius:6px;text-align:center;font:bold 13px Arial}
+    #gallerySignal span {display:inline-block;margin:3px 7px;color:var(--mint)}
+    #gallerySignal .alert {color:#ffae6a}
+    #gallerySignal .spray {color:#ff8f88}
+    .inGallery #msg,.inGallery #use:not([hidden])~#msg {top:calc(var(--gap) + 56px);bottom:auto}
+    @media(min-width:700px) {
+      #forge:has(#smithWork:not([hidden])) {width:min(735px,95vw)}
+      #smithWork {display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+      #resources {grid-column:1/-1}
+      .bench {display:flex;flex-direction:column;padding:6px 0}
+      .bench p {flex:1}
+      .bench button {min-height:42px}
+    }
+    @media(max-width:1000px) {
+      #gallerySignal {font-size:11px;max-width:33vw;padding:5px}
+      #gallerySignal span {margin:3px}
+      #pending {font-size:10px}
+    }
+    @media(max-height:540px) and (min-width:576px) {
+      .inGallery #msg,.inGallery #use:not([hidden])~#msg {bottom:60px;top:auto}
+      #altarMenu,#echo {width:min(560px,94vw);padding:12px 16px}
+      #altarMenu p,#echo p,#altarMenu .receipt {margin:5px 0;font-size:13px}
+      #altarMenu h2,#echo h2 {font-size:20px;margin:4px 0}
+      #altarMenu button,#echo button {min-height:36px;padding:7px 10px;margin:3px 0}
+    }
+    @media(max-width:575px) {
+      #gallerySignal {max-width:94vw;width:max-content;top:123px}
+      .inGallery #msg,.inGallery #use:not([hidden])~#msg {bottom:206px;top:auto}
+    }
   </style>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>
@@ -366,8 +408,10 @@
         <small id="chapter"></small>
         <div id="goal"></div>
         <div id="rune"></div>
+        <div id="pending" hidden></div>
       </div>
     </article>
+    <div id="gallerySignal" hidden><span id="jet0"></span><span id="jet1"></span></div>
     <div id="bossPanel" hidden>
       <div>Guardião da Eclusa <span id="bossLife"></span></div>
       <progress id="boss" aria-label="Vida do Guardião" hidden max="6000"></progress>
@@ -389,19 +433,61 @@
     <div id="msg" role="status"></div>
     <div id="floats" aria-hidden="true"></div>
   </section>
+  <dialog id="altarMenu" aria-labelledby="altarName">
+    <small>Várzea das Correntes · Risco 1</small>
+    <h2 id="altarName">Altar da Eclusa</h2>
+    <div class="receipt" id="secured"></div>
+    <p id="risk">Você carrega <b>1 fragmento em risco</b>. Se cair sem reanimação ou abandonar a saída, perde apenas esse fragmento.</p>
+    <button id="extract" class="primary">Extrair 1 fragmento e voltar à oficina</button>
+    <button id="explore">Explorar a galeria secreta</button>
+    <p id="clue"></p>
+    <button id="stay">Continuar na arena</button>
+  </dialog>
+  <dialog id="echo" aria-labelledby="echoName">
+    <small>Arquivo de Vigília · Memória 1/6</small>
+    <h2 id="echoName">O segundo avental</h2>
+    <p>Uma voz atravessa o bronze. Nilo ensina a filha a dar forma ao metal.</p>
+    <blockquote>“Escuta, Iara. Duas batidas pequenas e uma bem forte. Agora é a sua vez.”</blockquote>
+    <p class="receipt">Memória salva. Entregue-a a Iara por 150 moedas. O fragmento ainda precisa ser extraído.</p>
+    <button id="listen">Ouvir o ritmo do martelo</button>
+    <button id="continueEcho" class="primary">Continuar na galeria</button>
+  </dialog>
+  <dialog id="saveIssue" aria-labelledby="saveTitle">
+    <h2 id="saveTitle">Gravação interrompida</h2>
+    <p id="saveReason"></p>
+    <button id="retryWrite" class="primary">Tentar salvar novamente</button>
+    <button id="reloadSave">Reabrir a última gravação</button>
+  </dialog>
   <dialog id="forge" aria-labelledby="smithName">
-    <small>OFICINA DE VIGÍLIA</small>
+    <button id="later">Voltar</button>
+    <small>Oficina de Vigília</small>
     <h2 id="smithName">Iara, a fundidora</h2>
     <p id="engraving"></p>
-    <button id="impact">◆ Impacto<br><span>Interrompa o ataque inimigo no terceiro golpe.</span></button>
+    <div id="smithWork" hidden>
+      <div class="receipt" id="resources"></div>
+      <div class="bench">
+        <small>Forja · Grau I</small>
+        <h3 id="bladeName">Lâmina da Eclusa</h3>
+        <p id="upgradeHint"></p>
+        <button class="primary" id="temper">Reforçar · 100 moedas + 1 fragmento</button>
+      </div>
+      <div class="bench">
+        <small>Contrato</small>
+        <h3>O segundo avental</h3>
+        <p id="contractHint"></p>
+        <button id="deliver">Entregar a memória · +150 moedas</button>
+      </div>
+    </div>
+    <small>Runas · Troca gratuita</small>
+    <button id="impact">◆ Impacto<br><span>Interrompa um ataque comum no terceiro golpe. Contra o Guardião, cause mais 10 de dano.</span></button>
     <button id="restore">✦ Recuperação<br><span>Recupere até 4 PV no terceiro golpe.</span></button>
-    <p>Acerte o mesmo alvo três vezes. Recarga de 6 s. Troque aqui sem custo.</p>
-    <button id="later">Voltar</button>
+    <p>Acerte o mesmo alvo três vezes. Recarga de 6 s.</p>
   </dialog>
   <dialog id="bag">
     <button id="close">Voltar</button><small>FERRANTE</small>
     <h2>Mochila</h2>
     <div id="loot"></div>
+    <p id="archive" hidden></p>
     <div id="power"></div>
     <div id="items"></div>
     <button id="buy">Comprar poção · 30 moedas</button>
@@ -450,5 +536,5 @@
     </p>
   </dialog>
   <script src="vendor/three.min.js"></script>
-  <script src="game.js?v=6"></script>
+  <script src="game.js?v=7"></script>
 </html>
