@@ -3,7 +3,7 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"
-  /><title>Sinos do Abismo • Galeria do Bronze</title>
+  /><title>Sinos do Abismo • Eclusa em dupla</title>
   <style>
     :root {
       --ivory:#fff2d6;
@@ -315,6 +315,38 @@
       #gallerySignal {max-width:94vw;width:max-content;top:123px}
       .inGallery #msg,.inGallery #use:not([hidden])~#msg {bottom:206px;top:auto}
     }
+    #room {width:min(540px,95vw)}
+    .routes {display:grid;grid-template-columns:1fr 1fr;gap:9px}
+    .routes button {min-height:42px;padding:8px}
+    .routes [aria-pressed=true] {background:#103e40;color:#96ffdf;border-color:#68e0c0;box-shadow:inset 0 -3px #58c5a0}
+    #room #host:disabled {cursor:default;opacity:.54}
+    #room #host:disabled:hover {filter:none}
+    #room button:focus-visible {outline:2px solid #fff4c9;outline-offset:2px}
+    #cancelRoom {margin:0 0 6px 10px}
+    #room #status {clear:both}
+    #room #incoming {height:74px}
+    #reviveBar {display:block;max-width:100%;width:100%;height:5px;margin-top:4px;accent-color:#70e9be}
+    #ally[data-down=true] {color:#ffbf8d}
+    #hud.watching #pad,#hud.watching #skills,#hud.watching #use {display:none}
+    #hud.watching #bar {opacity:.55}
+    #hud.inRaid #rune {display:none}
+    #hud.inRaid #ally {font-variant-numeric:tabular-nums}
+    #hud.inRaid #bossLife {white-space:nowrap}
+    @media(max-height:550px) and (min-width:640px) {
+      #room {width:min(680px,94vw);padding:12px 16px}
+      #room h2 {font-size:21px;margin:2px 0 6px}
+      #room p,#room .receipt {font-size:13px;line-height:1.35;margin:5px 0}
+      #room .receipt {padding:7px 10px}
+      #room button {padding:7px 10px}
+      #room .routes {margin:4px 0}
+      #room .routes button {margin:2px 0;min-height:36px}
+    }
+    @media(max-width:575px) {
+      #hud.inRaid #bossPanel {top:125px}
+      #hud.inRaid #profile {padding:6px}
+      #hud.inRaid #ally {font-size:10px;white-space:normal}
+      #hud.inRaid #xp {display:none}
+    }
   </style>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>
@@ -400,6 +432,7 @@
         <div id="xpTrack"><div id="xpFill"></div></div>
         <div id="xp"></div>
         <div id="ally" hidden></div>
+        <progress id="reviveBar" max="3" value="0" aria-label="Progresso da reanimação" hidden></progress>
       </div>
     </article>
     <article id="quest">
@@ -493,24 +526,24 @@
     <button id="buy">Comprar poção · 30 moedas</button>
   </dialog>
 
-  <dialog id="room">
+  <dialog id="room" aria-labelledby="roomName">
     <button id="cancelRoom">Fechar</button
     ><small>COOPERATIVO · 2 JOGADORES</small>
-    <h2>A guarda da ponte</h2>
-    <p>
-      Derrotem três sentinelas. Cada jogador recebe 30 XP e 25 moedas por
-      vitória. As missões solo permanecem como estão.
-    </p>
+    <h2 id="roomName">Expedição em dupla</h2>
     <div id="choices">
-      <button id="host">Criar sala</button>
-      <button id="join">Entrar com convite</button>
-      <p>
-        <label
-          ><input type="checkbox" id="stun" checked /> Usar STUN do Google para
-          tentar conexão pela internet</label
-        >
-      </p>
+      <div class="routes" role="group" aria-label="Escolha a atividade para hospedar">
+        <button id="bridgeTrip" aria-pressed="true">A guarda da ponte</button>
+        <button id="lockTrip" aria-pressed="false">Eclusa</button>
+      </div>
+      <p id="tripDesc"></p>
+      <div class="receipt" id="eligible"></div>
+      <div class="routes">
+        <button class="primary" id="host">Criar sala</button>
+        <button id="join">Entrar com convite</button>
+      </div>
+      <p><label><input type="checkbox" id="stun" checked /> Usar STUN do Google para tentar conexão pela internet</label></p>
     </div>
+    <div id="joinNotice" class="receipt" hidden></div>
     <p id="status" role="status"></p>
     <div id="outbox" hidden>
       <textarea
@@ -536,5 +569,5 @@
     </p>
   </dialog>
   <script src="vendor/three.min.js"></script>
-  <script src="game.js?v=7"></script>
+  <script src="game.js?v=8"></script>
 </html>

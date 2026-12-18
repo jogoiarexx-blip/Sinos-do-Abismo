@@ -602,6 +602,8 @@ const hero = actor(),
   fresh = () => ({
     kills: 0,
     guardians: 0,
+    assists: 0,
+    receipts: [],
     pending: null,
     extractedAt: 0,
     fragments: 0,
@@ -731,7 +733,7 @@ function smithPanel() {
     save.win ? "A placa está vazia. “De quem é o outro avental?”" :
     "“Nilo gravou estas runas. Escolha uma para sua arma.”";
   $("smithWork").hidden = !save.guardians;
-  $("resources").textContent = coins()+" moedas · "+save.fragments+(save.fragments===1?" fragmento":" fragmentos")+" · Bronze × "+save.guardians;
+  $("resources").textContent = coins()+" moedas · "+save.fragments+(save.fragments===1?" fragmento":" fragmentos")+" · Bronze × "+lootCount();
   $("bladeName").textContent = equipment(3)[0];
   $("upgradeHint").textContent = save.tempered ? "46 ATQ · Marca do martelo gravada. Grau máximo desta etapa." :
     !save.fragments ? "Vença o Guardião e extraia um fragmento no altar central." :
@@ -823,6 +825,7 @@ function runeHit(m) {
   runeWait = 6;
 }
 function dodge() {
+  if (lockRun()) return requestRaid("dash");
   if (!running || duo.active || recovery > 0 || viewTime || document.querySelector("dialog[open]")) return;
   const x = stick[0] + Number(!!keys.KeyD) - Number(!!keys.KeyA);
   const z = stick[1] + Number(!!keys.KeyS) - Number(!!keys.KeyW);
@@ -920,7 +923,7 @@ const level = () =>
   1 + Number(xp() >= 130) + Number(xp() >= 250) + Number(xp() >= 430);
 const coins = () =>
   Number(save.contract)*150 +
-  save.guardians * 300 +
+  lootCount() * 300 +
   save.duoKills * 25 +
   save.kills * 25 +
   Number(save.win) * 100 +
@@ -932,7 +935,7 @@ const owned = () => [
   ...(save.rescued ? [1] : []),
   ...save.fallen.map((i) => encounters[i][4]).filter((i) => i !== null),
   ...(save.fallen.length === 5 ? [3] : []),
-  ...(save.guardians ? [7] : []),
+  ...(lootCount() ? [7] : []),
 ];
 if (save.win && !localStorageSafeWeapon()) save.weapon = 1;
 function localStorageSafeWeapon() {
@@ -973,8 +976,8 @@ function equipVisual() {
   plate.material = save.armor === 7 ? violet : save.armor === 5 ? emerald : mats[gold];
 }
 function showGear() {
-  $("loot").textContent = save.guardians ?
-    "Bronze × "+save.guardians+" · Molde da Eclusa · Fragmentos × "+save.fragments+
+  $("loot").textContent = lootCount() ?
+    "Bronze × "+lootCount()+" · Molde da Eclusa · Fragmentos × "+save.fragments+
     (save.pending?" · 1 em risco":"") : "";
   $("archive").hidden=!save.guardians;
   $("archive").textContent=save.memory ?
@@ -1156,6 +1159,7 @@ function clear() {
   $("nub").style.transform = "";
 }
 $("home").onclick = () => {
+  if (lockRun()) return leaveLock();
   if (duo.active) {
     leaveDuo("Você voltou ao modo solo.");
     return;
@@ -1173,6 +1177,7 @@ $("home").onclick = () => {
   angle = 0.42;
 };
 function heal() {
+  if (lockRun()) return requestRaid("potion");
   if (duo.active) {
     duo.heal = true;
     return;
@@ -1196,6 +1201,7 @@ function nearWorkshop() {
   return save.rescued && d <= 2.5 && (save.win || !save.rune || d < hero.p.distanceTo(bell.position));
 }
 function ring() {
+  if (lockRun()) return lockUse();
   if (duo.active) return;
   if (fight.active) return chamberAction();
   if (byGate() && !nearWorkshop() && save.rune) {
@@ -1291,8 +1297,8 @@ renderer.domElement.onpointerdown = (e) => {
     target = ray.ray.intersectPlane(floor, new T.Vector3());
   }
 };
-function valid(x, z) {
-  if (fight.active && fight.state==="gallery") return Math.abs(x-galleryX)<9.35 && Math.abs(z)<2.58;
+function valid(x, z, actor) {
+  if (fight.active && (fight.state==="gallery" || (lockRun() && actor.zone==="gallery"))) return Math.abs(x-galleryX)<9.35 && Math.abs(z)<2.58;
   if (fight.active) return Math.hypot(x-centerX,z)<7.5 && !pillarAt(x,z);
   return (
     x > -8.5 &&
@@ -1312,8 +1318,8 @@ function move(a, x, z, step, t) {
   let p = a.p,
     dx = (x / l) * step,
     dz = (z / l) * step;
-  if (valid(p.x + dx, p.z)) p.x += dx;
-  if (valid(p.x, p.z + dz)) p.z += dz;
+  if (valid(p.x + dx, p.z, a)) p.x += dx;
+  if (valid(p.x, p.z + dz, a)) p.z += dz;
   a.root.rotation.y = Math.atan2(x, z);
   a.legs.forEach(
     (o, i) => (o.rotation.x = Math.sin(t * 12 + i * Math.PI) * 0.55),
@@ -1663,8 +1669,8 @@ function setBossState(state,seconds) {
 function defeatGuardian() {
   if (fight.state==="won" || fight.state==="saving") return;
   setBossState("saving",0);
-  const id=save.guardians+1;
-  commitProgress({guardians:id,pending:{id,hp:hero.hp,revive:fight.revive}},()=>{
+  const id=lootCount()+1;
+  commitProgress({guardians:save.guardians+1,pending:{id,hp:hero.hp,revive:fight.revive}},()=>{
     atAltar(false);
     say("Vitória · +300 moedas e +1 bronze salvos. Vá ao altar.");
   });
@@ -1696,8 +1702,8 @@ function openAltar() {
   clear();
   $("secured").textContent="Salvos · 300 moedas, 1 bronze e Peitoral da Âncora. "+
     (save.memory?"Memória de Nilo preservada.":"");
-  $("explore").hidden=save.memory;
-  $("clue").textContent=save.contract ? "Memória entregue a Iara. Contrato concluído." :
+  $("explore").hidden=save.memory || !!save.pending.helper;
+  $("clue").textContent=save.pending.helper?"Saque de visitante. Complete a Várzea para recuperar a memória.":save.contract ? "Memória entregue a Iara. Contrato concluído." :
     save.memory ? "Leve a memória de Nilo para a oficina de Iara." :
     "Atravesse dois jatos e recupere a voz de Nilo. Cada onda tira 20 PV. "+
     "Você tem "+hero.hp+" PV · "+(fight.revive?"1 reanimação":"Sem reanimação");
@@ -1706,11 +1712,16 @@ function openAltar() {
 }
 $("stay").onclick=()=>$("altarMenu").close();
 $("extract").onclick=()=>{
+  if (lockRun()) {
+    if ($("altarMenu").open) { $("altarMenu").close();requestRaid("extract"); }
+    return;
+  }
   if (!$("altarMenu").open || fight.state!=="won" || !save.pending ||
-      save.pending.id!==save.guardians || save.pending.id<=save.extractedAt) return;
+      save.pending.id!==lootCount() || save.pending.id<=save.extractedAt) return;
   commitProgress({pending:null,extractedAt:save.pending.id,fragments:save.fragments+1},()=>{
     $("altarMenu").close();
     exitChamber("Extração concluída · +1 fragmento");
+    if (!save.guardians) return;
     hero.p.set(0,0,-2.15);
     workshop();
   });
@@ -1720,6 +1731,11 @@ function abandonRun() {
   commitProgress({pending:null},()=>exitChamber("Retorno a Vigília · Fragmento perdido. Saque preservado."));
 }
 $("explore").onclick=()=>{
+  if (lockRun()) {
+    if ($("altarMenu").open) { $("altarMenu").close();requestRaid("enter"); }
+    return;
+  }
+  if (save.pending?.helper) return;
   if (!$("altarMenu").open || !save.pending || save.memory || fight.state!=="won") return;
   $("altarMenu").close();
   resetMotion();
@@ -1800,10 +1816,15 @@ function galleryTick(dt,t) {
     relic.rotation.y=t*1.45;
     relic.position.y=1.54+.12*Math.sin(2*t);
   }
+  animateJets(fight.clock,t);
+}
+function jetMode(phase) {
+  return phase<1 ? "Alerta" : phase<2.85 ? "Jato" : "Livre";
+}
+function animateJets(clock,t) {
   for(const [i,jet] of jets.entries()) {
     // Seis segundos por ciclo. Aviso de 1 s e uma única batida por onda.
-    const phase=(fight.clock+3*i)%6;
-    const mode=phase<1 ? "Alerta" : phase<2.85 ? "Jato" : "Livre";
+    const mode=jetMode((clock+3*i)%6);
     if (mode!==jet.mode) {
       jet.mode=mode;
       jet.hit=false;
@@ -1817,7 +1838,7 @@ function galleryTick(dt,t) {
     }
     if (jet.plume.visible) {
       jet.plume.scale.y=reduced.matches ? 1 : .87+.14*Math.sin(16*t);
-      if (!jet.hit && Math.abs(hero.p.x-galleryX-jet.x)<=1.3) {
+      if (!lockRun() && !jet.hit && Math.abs(hero.p.x-galleryX-jet.x)<=1.3) {
         jet.hit=true;
         if (fight.shield<=0) passageHit();
       }
@@ -1837,8 +1858,8 @@ function hurtHero(damage) {
   }
   ui();
 }
-function closeValve() {
-  return fight.wet && valves.find(g=>Math.hypot(hero.p.x-centerX-g.position.x,hero.p.z)<1.9);
+function closeValve(a=hero) {
+  return fight.wet && valves.find(g=>Math.hypot(a.p.x-centerX-g.position.x,a.p.z)<1.9);
 }
 function chamberAction() {
   if (fight.state==="gallery") return galleryAction();
@@ -1865,13 +1886,14 @@ function bossHud() {
     fight.phase===2 ? "Maré em "+Math.ceil(fight.rise)+" s" :
     fight.phase===3 ? "Atraia a carga até um pilar" : "Evite a varredura";
   $("bossPanel").hidden=$("boss").hidden=won;
-  $("bossLife").textContent=(won?0:Math.max(1,Math.floor(guardian.hp*100/maxLife)))+"%";
+  $("bossLife").textContent=(won?0:Math.max(1,Math.floor(guardian.hp*100/(lockRun()?raidLife:maxLife))))+"%";
   $("boss").value=Math.max(0,guardian.hp);
   $("use").hidden=!(won || closeValve());
   $("action").textContent=won ? "Altar" : "Válvula";
 }
 function chamberTick(dt,t) {
-  const f=fight, p=hero.p, b=bossPos;
+  const team=lockRun();
+  const f=fight, p=team?raidTarget().p:hero.p, b=bossPos;
   if (f.state==="gallery") return galleryTick(dt,t);
   if (guardian.hp<=0) {
     defeatGuardian();
@@ -1881,11 +1903,13 @@ function chamberTick(dt,t) {
   }
   f.shield=Math.max(0,f.shield-dt);
   f.exposed=Math.max(0,f.exposed-dt);
-  const phase=guardian.hp<=1800 ? 3 : guardian.hp<=3900 ? 2 : 1;
+  const hpRatio=guardian.hp/(team?raidLife:maxLife);
+  const phase=hpRatio<=.30 ? 3 : hpRatio<=.65 ? 2 : 1;
   if (phase!==f.phase) {
     f.phase=phase;
     f.wet=flood.visible=false;
     f.turn=f.exposed=0;
+    if (team) for (const a of duo.players) a.turn=0;
     setBossState("hunt",1.2);
     say(phase===2 ? "A maré sobe a cada 25 s" : "Proteja-se atrás dos pilares");
   }
@@ -1894,6 +1918,7 @@ function chamberTick(dt,t) {
       f.wet=flood.visible=true;
       f.pulse=2;
     }
+    if (team) raidValve(dt);
     if (f.turn && !closeValve()) f.turn=0;
     if (f.turn && (f.turn-=dt)<=0) {
       f.wet=flood.visible=false;
@@ -1904,11 +1929,12 @@ function chamberTick(dt,t) {
     }
     if (f.wet && (f.pulse-=dt)<=0) {
       f.pulse=2;
-      hurtHero(5);
+      if (team) for (const a of duo.players) lockDamage(a,5);
+      else hurtHero(5);
       if (!f.active) return;
     }
   }
-  bossHud();
+  if (!team) bossHud();
   guardian.body.rotation.x*=0.85;
   f.time-=dt;
   const dist=p.distanceTo(b);
@@ -1924,6 +1950,7 @@ function chamberTick(dt,t) {
       f.x=Math.sin(a);
       f.z=Math.cos(a);
       f.hit=false;
+      if (team) for(const runner of duo.players) runner.struck=false;
       warningArea.position.copy(b);
       warningArea.rotation.y=a;
       strip.visible=phase===3;
@@ -1945,7 +1972,10 @@ function chamberTick(dt,t) {
     else {
       setBossState("rest",2);
       guardian.arm.rotation.x=1.2;
-      if (dist<=3.5 && (p.x-b.x)*f.x+(p.z-b.z)*f.z>=0) hurtHero(22);
+      if (team) {
+        for (const a of duo.players)
+          if (a.p.distanceTo(b)<=3.5 && (a.p.x-b.x)*f.x+(a.p.z-b.z)*f.z>=0) lockDamage(a,22);
+      } else if (dist<=3.5 && (p.x-b.x)*f.x+(p.z-b.z)*f.z>=0) hurtHero(22);
       return;
     }
   }
@@ -1958,7 +1988,12 @@ function chamberTick(dt,t) {
       return;
     }
     b.set(x,0,z);
-    if (!f.hit && b.distanceTo(p)<1.2) {
+    if (team) {
+      for (const a of duo.players) if (!a.struck && b.distanceTo(a.p)<1.2) {
+        a.struck=true;
+        lockDamage(a,28);
+      }
+    } else if (!f.hit && b.distanceTo(p)<1.2) {
       f.hit=true;
       hurtHero(28);
     }
@@ -1986,7 +2021,7 @@ function frame(ms) {
   } else if (duo.active) duoFrame(dt, t);
   else if (running && !document.querySelector("dialog[open]")) tick(dt, t);
   else arrow.visible = false;
-  const inGallery=fight.active && fight.state==="gallery";
+  const inGallery=lockRun()?gallery.visible:fight.active && fight.state==="gallery";
   let aspect = innerWidth / innerHeight,
     h = inGallery ? Math.max(5.9,5.2/aspect) : fight.active ? Math.max(8.8, 8.8 / aspect) : running ? Math.max(5.75, 4.8 / aspect) : Math.max(4.55, 3.75 / aspect);
   cam.left = -h * aspect;
@@ -1998,7 +2033,7 @@ function frame(ms) {
     ? hero.p.clone()
     : new T.Vector3(aspect > 1 ? -6.1 : -2, aspect > 1 ? 1.65 : -.9, 0);
   if (inGallery) {
-    center.set(hero.p.x,0.55,0);
+    center.set(lockRun()?lockView().p.x:hero.p.x,0.55,0);
     if (aspect>1.7 && Math.abs(Math.cos(angle))>.95) center.x=galleryX;
   } else if (fight.active) center.set(centerX, 0.25, 0);
   if (viewTime && running && !duo.active)
@@ -2012,9 +2047,9 @@ function frame(ms) {
   seaMaterial.uniforms.time.value=reduced.matches ? 0 : t;
   particles.px.value=renderer.domElement.height/(2*h);
   particles.arena.value=Number(fight.active);
-  heroRing.visible=running;
+  heroRing.visible=running && hero.root.visible;
   const swing=duo.active ? hero.cd : cool;
-  arc.visible=running && !reduced.matches && swing>.18 && !trail.visible;
+  arc.visible=running && hero.root.visible && !reduced.matches && swing>.18 && !trail.visible;
   if (arc.visible) {
     arc.rotation.y=(swing-.18)*4-.37;
     arc.material.opacity=Math.min(.74,(swing-.18)*3.4);
@@ -2031,9 +2066,46 @@ requestAnimationFrame(frame);
 
 // CP03. One browser simulates the expedition. The other sends controls only.
 const duo = { active: false },
-  protocol = "SDA3",
+  protocol = "SDA4",
   hint = $("hint").textContent;
 let link = null;
+// CP04D · O convite identifica a atividade e leva somente atributos de combate.
+let activity="bridge";
+const lockRun=()=>duo.active && duo.mode==="lock";
+const hasRoad=()=>save.win && save.fallen.length===5 && [0,1,2,3,4].every(i=>save.fallen.includes(i));
+const available=()=>hasRoad() && !!save.rune && !save.pending;
+const lootCount=()=>save.guardians+save.assists;
+const tripName=mode=>mode==="lock" ? "Eclusa" : "A guarda da ponte";
+function joinTerms() {
+  return hasRoad() ? "Estrada completa. Você recebe o saque e pode recuperar a memória de Nilo." :
+    "A vitória garante 300 moedas, bronze e peitoral. Extraia no altar para levar o fragmento. Sua campanha continua no ponto atual. Complete a Várzea para liberar a memória e o contrato.";
+}
+function selectTrip(mode) {
+  activity=mode;
+  const lock=mode==="lock";
+  $("roomName").textContent="Expedição em dupla";
+  $("bridgeTrip").setAttribute("aria-pressed",String(!lock));
+  $("lockTrip").setAttribute("aria-pressed",String(lock));
+  $("host").disabled=lock && !available();
+  $("tripDesc").textContent=lock ?
+    "Guardião · 9.900 PV. Usem armas, poções e runas da campanha. Se o aliado cair, você tem 20 s para reanimá-lo. Fique perto por 3 s. Cada um extrai no altar." :
+    "Derrotem três sentinelas. Cada baixa rende 30 XP e 25 moedas por jogador. O equipamento da campanha fica guardado.";
+  $("eligible").textContent=!lock ? "Ponte aberta a todos. Com convite, a atividade é definida pelo anfitrião." :
+    save.pending ? "Extraia ou abandone o fragmento pendente em Vigília antes de entrar na Eclusa." :
+    (available()?"Você pode hospedar a Eclusa. ":"Para hospedar, toque o sino, escolha uma runa e limpe a Várzea (5/5). ")+joinTerms();
+}
+$("bridgeTrip").onclick=()=>selectTrip("bridge");
+$("lockTrip").onclick=()=>selectTrip("lock");
+function loadout() {
+  return [save.weapon,save.armor,level(),["","Impacto","Recuperação"].indexOf(save.rune),
+    +save.tempered,save.potions,+hasRoad(),+save.memory];
+}
+function validKit(v) {
+  return numbers(v,8,100000) && v.every(n=>Number.isInteger(n)&&n>=0) &&
+    v[0]<=3 && [0,4,5,6,7].includes(v[1]) && v[2]>=1 && v[2]<=4 && v[3]<=2 &&
+    v[4]<=1 && v[6]<=1 && v[7]<=1 && (!v[4] || v[6]) && (!v[7] || v[6]);
+}
+
 function statusText(s) {
   $("status").textContent = s;
 }
@@ -2043,12 +2115,15 @@ function disposeLink() {
   if (!old) return;
   clearTimeout(old.expiry);
   clearInterval(old.watch);
+  old.motion?.close();
   old.dc?.close();
   old.pc.close();
 }
 function resetRoom(msg = "Escolham quem vai hospedar a sala.") {
   disposeLink();
   $("choices").hidden = false;
+  $("joinNotice").hidden=true;
+  selectTrip(activity);
   $("inbox").hidden = $("outbox").hidden = true;
   $("incoming").value = $("out").value = "";
   $("applyCode").disabled = false;
@@ -2057,8 +2132,10 @@ function resetRoom(msg = "Escolham quem vai hospedar a sala.") {
 }
 $("party").onclick = $("group").onclick = () => {
   clear();
+  activity=available()?"lock":"bridge";
   resetRoom();
   $("room").showModal();
+  $("room").scrollTop=0;
 };
 $("cancelRoom").onclick = () => $("room").close();
 $("room").onclose = () => {
@@ -2091,10 +2168,14 @@ function createLink(host) {
   const l = (link = {
     pc,
     host,
+    mode:activity,
     nonce: Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"),
     expires: Date.now() + 300000,
   });
   $("choices").hidden = true;
+  $("roomName").textContent=host?tripName(l.mode):"Entrar com convite";
+  $("joinNotice").hidden=host;
+  $("joinNotice").textContent="Se o convite for para a Eclusa, você usará seu equipamento e suas poções.";
   l.expiry = setTimeout(
     () => failLink(l, "Convite expirado. Gere outro código."),
     300000,
@@ -2133,7 +2214,7 @@ async function makeCode(l) {
   $("out").value =
     protocol +
     "." +
-    btoa(JSON.stringify({ type, sdp, nonce: l.nonce, expires: l.expires }));
+    btoa(JSON.stringify({type,sdp,nonce:l.nonce,expires:l.expires,mode:l.mode,kit:l.mode==="lock"?loadout():null}));
   $("outbox").hidden = false;
   $("inbox").hidden = !l.host;
   $("incoming").placeholder = "Cole a resposta do amigo";
@@ -2145,11 +2226,13 @@ async function makeCode(l) {
   );
 }
 $("host").onclick = async () => {
+  if (activity==="lock" && !available()) return;
   const l = createLink(true);
   if (!l) return;
   statusText("Preparando convite…");
   try {
     bindChannel(l, l.pc.createDataChannel(protocol));
+    if (l.mode==="lock") bindMotion(l,l.pc.createDataChannel(protocol+"-pos",{ordered:false,maxRetransmits:0}));
     await makeCode(l);
   } catch {
     failLink(l, "Falha ao criar convite. Confira a rede e tente novamente.");
@@ -2159,6 +2242,7 @@ $("join").onclick = () => {
   const l = createLink(false);
   if (!l) return;
   l.pc.ondatachannel = (e) => {
+    if (l.mode==="lock" && !l.motion && e.channel.label===protocol+"-pos") return bindMotion(l,e.channel);
     if (l.dc || e.channel.label !== protocol) {
       e.channel.close();
       return;
@@ -2176,12 +2260,14 @@ $("applyCode").onclick = async () => {
   let data;
   try {
     const raw = $("incoming").value.replace(/\s/g, "");
-    if (!raw.startsWith(protocol + ".")) throw Error();
+    if (raw.length>16000 || !raw.startsWith(protocol + ".")) throw Error();
     data = JSON.parse(atob(raw.slice(protocol.length + 1)));
     if (
       data.type !== (l.host ? "answer" : "offer") ||
       typeof data.sdp !== "string" ||
-      typeof data.nonce !== "string" ||
+      typeof data.nonce !== "string" || !/^\d{1,10}(-\d{1,10}){3}$/.test(data.nonce) ||
+      !["bridge","lock"].includes(data.mode) || (l.host && l.mode!==data.mode) ||
+      (data.mode==="lock" && (!validKit(data.kit) || (!l.host && !data.kit[6]))) ||
       (l.host && data.nonce !== l.nonce) ||
       !data.sdp.includes("m=application") ||
       data.sdp.match(/^m=(?!application)/m) ||
@@ -2196,6 +2282,14 @@ $("applyCode").onclick = async () => {
     );
     return;
   }
+  if (data.mode==="lock") {
+    if (save.pending) return statusText("Há um fragmento pendente. Volte ao altar em Vigília antes de entrar na Eclusa.");
+    if (!l.host && !confirm("Eclusa em dupla · Guardião com 9.900 PV. Você usará seu equipamento e suas poções. "+joinTerms()+" Entrar?")) return;
+    l.peerKit=data.kit;
+  }
+  l.mode=data.mode;
+  $("roomName").textContent=tripName(data.mode);
+  $("joinNotice").hidden=true;
   $("applyCode").disabled = true;
   statusText("Conectando…");
   try {
@@ -2220,8 +2314,8 @@ $("applyCode").onclick = async () => {
     failLink(l, "Não foi possível abrir esta sala. Gere um novo convite.");
   }
 };
-function sendPacket(packet) {
-  const dc = link?.dc;
+function sendPacket(packet,fast=false) {
+  const dc = fast && link?.motion?.readyState==="open" ? link.motion : link?.dc;
   if (dc?.readyState === "open" && dc.bufferedAmount < 32768)
     dc.send(JSON.stringify(packet));
 }
@@ -2239,24 +2333,7 @@ function bindChannel(l, dc) {
     }, 2000);
     beginDuo(l);
   };
-  dc.onmessage = (e) => {
-    if (
-      l !== link ||
-      !duo.active ||
-      typeof e.data !== "string" ||
-      e.data.length > 2048
-    )
-      return;
-    try {
-      const data = JSON.parse(e.data);
-      if (l.host) {
-        if (!numbers(data, 4, 1)) return;
-        duo.input = data;
-        if (data[3]) duo.remoteHeal = true;
-      } else if (!receiveState(data)) return;
-      l.last = performance.now();
-    } catch {}
-  };
+  dc.onmessage=e=>readPacket(l,e);
 }
 function numbers(a, len, max) {
   return (
@@ -2269,6 +2346,7 @@ function beginDuo(l) {
   clear();
   Object.assign(duo, {
     active: true,
+    mode:l.mode||"bridge",
     host: l.host,
     paid: 0,
     input: [0, 0, 0, 0],
@@ -2297,7 +2375,7 @@ function beginDuo(l) {
     a.cd = a.rest = 0;
     a.root.rotation.y = Math.PI / 2;
   });
-  duo.foes = [10, 14, 19].map((x, i) => {
+  duo.foes = lockRun() ? [] : [10, 14, 19].map((x, i) => {
     const a = actor(true);
     a.p.set(x, 0, 0);
     a.hp = a.max = 100 + i * 50;
@@ -2316,11 +2394,14 @@ function beginDuo(l) {
   $("home").classList.add("exit");
   $("hint").textContent = "WASD ou clique para mover · R para girar";
   $("ally").hidden = false;
+  if (lockRun()) return startLock(l);
   duoHud();
   say("Dupla conectada! Siga a ponte com seu aliado.");
 }
 function leaveDuo(msg) {
   if (!duo.active) return;
+  if (lockRun() && duo.persisting) {duo.lateExit=msg;return;}
+  const result=lockRun()?lockCleanup():null;
   duo.active = false;
   disposeLink();
   clear();
@@ -2341,7 +2422,13 @@ function leaveDuo(msg) {
   $("hint").textContent = hint;
   if (save.pending) return resumeAltar();
   ui();
-  say(msg);
+  if (result==="out") {
+    say("Extração concluída · +1 fragmento salvo");
+    if (hasRoad()) {
+      hero.p.set(0,0,-2.15);
+      workshop();
+    }
+  } else say(result==="lost"?"Fim da tentativa. Saque confirmado preservado.":msg);
 }
 function duoHud() {
   ui();
@@ -2366,13 +2453,13 @@ function rewardDuo() {
   if (count <= duo.paid) return;
   save.duoKills += count - duo.paid;
   duo.paid = count;
+  persist();
   if (duo.host) sendPacket(packState());
   say(
     count === 3
       ? "Ponte protegida! Recompensas na sua campanha."
       : "+30 XP · +25 moedas para cada jogador",
   );
-  persist();
 }
 function controls() {
   const x = stick[0] + Number(!!keys.KeyD) - Number(!!keys.KeyA),
@@ -2387,7 +2474,7 @@ function controls() {
     if (hero.p.distanceTo(target) < 0.24) target = null;
     else if (
       !attack ||
-      !duo.foes.some((a) => a.hp > 0 && a.p.distanceTo(hero.p) < 2.25)
+      !(lockRun()?[guardian]:duo.foes).some((a) => a.hp > 0 && a.p.distanceTo(hero.p) < 2.25)
     ) {
       dx = target.x - hero.p.x;
       dz = target.z - hero.p.z;
@@ -2491,7 +2578,8 @@ function receiveState(data) {
 }
 function duoFrame(dt, t) {
   timer -= dt;
-  if (timer <= 0) $("msg").textContent = "";
+  if (timer <= 0 && $("msg").textContent) $("msg").textContent = "";
+  if (lockRun()) return raidFrame(dt,t);
   if (duo.host) {
     duo.step += dt;
     while (duo.step >= 1 / 30) {
@@ -2526,6 +2614,619 @@ function duoFrame(dt, t) {
     arrow.position.copy(dest.p).sub(hero.p).clampLength(0, 3).add(hero.p);
     arrow.position.y = (d > 3 ? 1.35 : 3.9) + Math.sin(t * 3) * 0.12;
   }
+}
+
+// CP04D · O anfitrião simula a luta e as duas rotas em passos de 1/30 s.
+// Cada participante tem seu próprio estado de queda, válvula e extração.
+const raidLife=Math.round(maxLife*1.65);
+const inPlay=a=>a.zone==="fight" || a.zone==="altar" || a.zone==="gallery";
+const playing=a=>inPlay(a) && a.hp>0;
+const companion=a=>a===hero ? duo.friend : hero;
+const watchRaid=()=>lockRun() && !inPlay(hero);
+const lockView=()=>watchRaid()?duo.friend:hero;
+function startLock(l) {
+  Object.assign(duo,{won:false,ready:false,persisting:false,receipt:0,otherReceipt:0,
+    pathClock:0,sequence:0,lastFrame:0,lastInput:0,order:0,lastOrder:0,
+    connected:false,finished:false,lastStamp:"",remotePause:false,terminal:false,screen:"",lastHud:"",localZone:"fight",
+    ticket:l.nonce+"/eclusa/"+(l.host?1:2)+"/1",remoteTime:0,
+    input:[0,0,0,0],oldAngle:angle,lateExit:""});
+  enterChamber();
+  guardian.hp=raidLife;
+  $("boss").max=raidLife;
+  $("hud").classList.add("inRaid");
+  for (const [i,a] of duo.players.entries()) {
+    const kit=a===hero ? loadout() : l.peerKit;
+    const [weapon,armor,level,rune,forged,potions,eligible,memory]=kit;
+    Object.assign(a,{zone:"fight",hp:100,cd:0,rest:0,shield:0,fallen:0,aid:0,turn:0,
+      dash:0,combo:0,charge:0,evade:0,rune,eligible,memory,potions,
+      attack:gear[weapon][2]+(weapon===3&&forged?2:0)+(level-1)*2,
+      defense:gear[armor||4][2],hitWave:[-1,-1],struck:false});
+    a.px=a.pz=undefined;
+    a.p.set(centerX+(i?1:-1),0,5.45);
+    a.root.rotation.y=Math.PI;
+    if (a===duo.friend) {
+      a.arm.children[1].material=forged&&weapon===3?forgedMetal:[steel,mats[fire],emerald,violet][weapon];
+      a.arm.children[1].scale.z=.98+weapon*.18;
+      const ring=part(a.root,seaGreen,0,.055,0,.81,1,.81,halo);
+      ring.material=emerald;
+      duo.friendRing=ring;
+    }
+  }
+  $("hint").textContent="E para interagir ou reanimar · Shift para esquivar · Q para curar";
+  $("dodge").hidden=false;
+  say("Guarde o flanco do aliado. Aproxime-se para reanimar.");
+  raidHud();
+}
+function raidTarget() {
+  const [a]=nearest(guardian,duo.players.filter(playing));
+  return a || hero;
+}
+function lockDamage(a,n) {
+  if (!playing(a) || a.shield>0 || (n!==5 && n!==20 && a.dash>0)) return;
+  a.hp=Math.max(0,a.hp-(n===5||n===20?n:n-a.defense));
+  if (!a.hp) {
+    a.fallen=20;
+    a.turn=a.aid=a.dash=0;
+    if (a===hero) clear();
+  }
+}
+function canAid(a,b) {
+  return playing(a) && a.zone===b.zone && b.fallen>0 && a.p.distanceTo(b.p)<2.3;
+}
+function resolveFalls(dt) {
+  for(const a of duo.players) {
+    if (!a.fallen) continue;
+    const b=companion(a);
+    a.fallen=Math.max(0,a.fallen-dt);
+    if (!a.fallen || !playing(b)) {
+      a.zone="lost";
+      a.fallen=b.aid=0;
+    }
+  }
+  if (!duo.won && !duo.players.some(playing)) {
+    duo.terminal=true;
+    for (const a of duo.players) {a.zone="lost";a.fallen=0;}
+  }
+}
+function raidStrike(a) {
+  if (a.cd>0 || a.aid || a.turn) return;
+  a.cd=.42;
+  if (a.p.distanceTo(bossPos)>=2.75 || guardian.hp<=0) return;
+  const yaw=guardian.root.rotation.y;
+  a.root.rotation.y=Math.atan2(bossPos.x-a.p.x,bossPos.z-a.p.z);
+  const rear=fight.exposed>0 && (a.p.x-bossPos.x)*Math.sin(yaw)+(a.p.z-bossPos.z)*Math.cos(yaw)<0;
+  let damage=Math.floor(a.attack*(rear?1.25:1));
+  if (a.rune && ++a.combo===3) {
+    a.combo=0;
+    if (!a.charge) {
+      if (a.rune===1) {
+        damage+=10;
+        a.charge=6;
+      } else if (a.hp<100) {
+        a.hp=Math.min(100,a.hp+4);
+        a.charge=6;
+      }
+    }
+  }
+  guardian.hp=Math.max(0,guardian.hp-damage);
+  showDamage(guardian,damage);
+}
+function raidMove(a,input,dt,t) {
+  if (!playing(a)) return;
+  const b=companion(a), [x,z,attack]=input;
+  for (const k of ["shield","cd","charge","evade"]) a[k]=Math.max(0,a[k]-dt);
+  if (a.dash>0) {
+    move(a,a.dx,a.dz,10*Math.min(dt,a.dash),t);
+    a.dash=Math.max(0,a.dash-dt);
+  } else if (!a.aid && !a.turn) move(a,x,z,5*dt,t);
+  if (a.aid) {
+    if (!canAid(a,b)) a.aid=0;
+    else if ((a.aid-=dt)<.00001) {
+      a.aid=b.fallen=0;
+      b.hp=50;
+      b.shield=2;
+    }
+  }
+  if (a.zone==="fight" && attack) raidStrike(a);
+  if (a.zone==="gallery") for(const [i,j] of jets.entries()) {
+    const time=duo.pathClock+i*3, wave=Math.floor(time/6);
+    if (jetMode(time%6)==="Jato" && Math.abs(a.p.x-galleryX-j.x)<=1.3 && a.hitWave[i]!==wave) {
+      a.hitWave[i]=wave;
+      lockDamage(a,20);
+    }
+  }
+}
+function raidValve(dt) {
+  if (!fight.wet) return;
+  // Uma única abertura encerra o ciclo e cancela as duas tentativas.
+  for(const a of duo.players) {
+    if (!a.turn) continue;
+    if (!playing(a) || !closeValve(a)) a.turn=0;
+    else if ((a.turn-=dt)<.00001) {
+      for (const p of duo.players) p.turn=0;
+      fight.wet=flood.visible=false;
+      fight.rise=25;
+      fight.exposed=5;
+      setBossState("rest",5);
+      break;
+    }
+  }
+}
+function raidAction(a,task,x=0,z=0) {
+  if (!playing(a) || duo.terminal || (duo.won&&!duo.ready)) return;
+  const b=companion(a);
+  if (task==="potion" && a.hp<100 && a.potions>0) {
+    a.hp=Math.min(100,a.hp+45);
+    a.potions--;
+  } else if (task==="dash" && !a.evade && !a.turn && !a.aid) {
+    const yaw=Math.hypot(x,z)>.08 ? Math.atan2(x,z) : !duo.won ?
+      Math.atan2(a.p.x-bossPos.x,a.p.z-bossPos.z):a.root.rotation.y;
+    a.dx=Math.sin(yaw);a.dz=Math.cos(yaw);
+    a.dash=.22;a.evade=3;
+  } else if (task==="use" && canAid(a,b) && !a.aid && !a.dash) {
+    a.aid=3; a.turn=0;
+  } else if (task==="use" && a.zone==="fight" && closeValve(a) && !a.turn && !a.aid && !a.dash) {
+    a.turn=.6;
+  } else if (duo.won) {
+    if (task==="drop") a.zone="lost";
+    if (a.zone==="altar" && a.p.distanceTo(chamber.position)<2.4) {
+      if (task==="extract") a.zone="out";
+      if (task==="enter") {
+        a.zone="gallery";
+        a.p.set(galleryX-7,0,a===duo.players[0]?-.5:.5);
+        a.dash=0;
+      }
+    } else if (task==="use" && !a.aid && a.zone==="gallery") {
+      if (a.p.distanceTo(echoPoint)<2.1 && a.eligible) a.memory=1;
+      else if (a.p.distanceTo(returnPoint)<2.1) {
+        a.zone="altar";
+        a.p.set(centerX,0,1.6);
+        a.dash=0;
+      }
+    }
+  }
+}
+function lockStep(dt,t) {
+  if (duo.terminal || !duo.connected || duo.remotePause || duo.persisting) return;
+  if (duo.won && !duo.ready) return;
+  if (duo.won) duo.pathClock+=dt;
+  raidMove(hero,localControls(),dt,t);
+  raidMove(duo.friend,performance.now()-duo.remoteTime<600?duo.input:[0,0,0,0],dt,t);
+  if (!duo.won) {
+    if (guardian.hp>0) chamberTick(dt,t);
+    else {
+      duo.won=true;
+      setBossState("won",0);
+      fight.wet=flood.visible=false;
+      for(const a of duo.players) {
+        if (a.zone==="lost") continue;
+        if (a.fallen) a.hp=50;
+        a.zone="altar";
+        a.p.set(centerX+(a===hero?-1:1),0,1);
+        a.fallen=a.turn=a.aid=a.dash=a.cd=0;
+      }
+    }
+  }
+  resolveFalls(dt);
+}
+
+// O recibo e os recursos locais são gravados juntos. O parceiro recebe apenas
+// o nível já confirmado (0 em luta, 1 vitória, 2 saída). Não recebe o save.
+function raidSave() {
+  if (duo.persisting) return;
+  if (!duo.won && inPlay(hero) && hero.potions===save.potions) return;
+  const patch={};
+  const isWin=duo.won, done=!inPlay(hero);
+  const first=isWin && !duo.receipt;
+  if (hero.potions<save.potions) patch.potions=hero.potions;
+  if (first && save.receipts.includes(duo.ticket)) {
+    leaveDuo("Esta vitória já foi registrada.");
+    return;
+  }
+  if (first) {
+    if (hasRoad()) patch.guardians=save.guardians+1;
+    else patch.assists=save.assists+1;
+    patch.receipts=[...save.receipts.slice(-63),duo.ticket];
+    patch.pending=done ? null : {id:lootCount()+1,hp:hero.hp,revive:false,helper:!hasRoad()};
+  }
+  const memory=isWin && hero.memory && !save.memory && hasRoad();
+  if (memory) patch.memory=true;
+  if (isWin && !first && save.pending) {
+    if (done) {
+      if (hero.zone==="out" && save.pending.id===lootCount() && save.pending.id>save.extractedAt) {
+        patch.extractedAt=save.pending.id;
+        patch.fragments=save.fragments+1;
+      }
+      patch.pending=null;
+    } else if (hero.hp>0 && save.pending.hp!==hero.hp) patch.pending={...save.pending,hp:hero.hp};
+  }
+  function confirmed() {
+    duo.persisting=false;
+    if (first) {
+      duo.receipt=1;
+      say("Vitória · 300 moedas, bronze e peitoral salvos.");
+    }
+    if (done) duo.receipt=2;
+    if (duo.lateExit) return leaveDuo(duo.lateExit);
+    if (memory && !done) {
+      clear();
+      $("echo").showModal();
+      $("echo").scrollTop=0;
+    }
+    if (!duo.host) postReport();
+  }
+  if (!Object.keys(patch).length) {
+    if (done && duo.receipt!==2) confirmed();
+    return;
+  }
+  duo.persisting=true;
+  commitProgress(patch,confirmed);
+}
+function lockCleanup() {
+  const result=hero.zone;
+  if ($("altarMenu").open) $("altarMenu").close();
+  if ($("echo").open) $("echo").close();
+  $("extract").textContent="Extrair 1 fragmento e voltar à oficina";
+  $("risk").hidden=false;
+  $("explore").textContent="Explorar a galeria secreta";
+  $("boss").max=maxLife;
+  $("reviveBar").hidden=true;
+  $("hud").classList.remove("watching","inRaid","inArena","inGallery");
+  $("gallerySignal").hidden=true;
+  $("ally").removeAttribute("data-down");
+  hero.root.visible=true;
+  hero.body.rotation.z=0;
+  hero.arm.rotation.y=0;
+  angle=duo.oldAngle;
+  fight.active=false;
+  chamber.visible=warningArea.visible=guardian.root.visible=gallery.visible=flood.visible=false;
+  const i=mobs.indexOf(guardian);
+  if(i>=0) mobs.splice(i,1);
+  resetMotion();
+  dashLabel();
+  return result;
+}
+function leaveLock() {
+  if (duo.persisting) return;
+  if (!inPlay(hero)) return say("Aguarde a saída do aliado para encerrar a sala.");
+  if (duo.won) {
+    if (!duo.ready) return say("Aguardando a gravação dos dois jogadores.");
+    if (confirm("Abandonar seu fragmento e assistir ao aliado? O saque já salvo será mantido.")) requestRaid("drop");
+  } else if (confirm("Encerrar a luta para a dupla? As poções usadas não voltam.")) {
+    sendPacket(["quit"]);
+    leaveDuo("A dupla encerrou a caçada.");
+  }
+}
+function lockAltar() {
+  if (!duo.ready || !save.pending || !playing(hero) || hero.zone!=="altar") return;
+  if (hero.p.distanceTo(chamber.position)>=2.4) return say("Aproxime-se do altar central.");
+  clear();
+  $("clue").dataset.timer="";
+  $("secured").textContent="Salvos · 300 moedas, 1 bronze e Peitoral da Âncora.";
+  $("risk").hidden=false;
+  $("extract").textContent="Extrair 1 fragmento"+(inPlay(duo.friend)?" e assistir ao aliado":" e voltar");
+  $("explore").hidden=false;
+  $("explore").textContent=hero.eligible&&!save.memory?"Explorar a galeria secreta":"Acompanhar o aliado na galeria";
+  $("clue").textContent=!hero.eligible ? "Você pode ajudar na travessia. A memória e o contrato exigem a Várzea completa." :
+    save.memory?"Memória de Nilo salva. Você pode voltar para ajudar seu aliado.":
+    "Dois jatos alternados causam 20 PV por onda. Recupere a memória e volte ao cristal verde.";
+  $("altarMenu").showModal();
+  $("altarMenu").scrollTop=0;
+}
+function lockUse() {
+  if (hero.zone==="altar" && !canAid(hero,duo.friend)) return lockAltar();
+  requestRaid("use");
+}
+
+// Os comandos discretos e os recibos usam o canal confiável. Posições têm
+// sequência própria e podem pular quadros. Um quadro completo vai a cada 1 s.
+const orders=["use","dash","potion","enter","extract","drop"];
+const places=["fight","altar","gallery","out","lost"];
+const phases=["hunt","wind","rest","charge","won"];
+const flag=n=>n===0 || n===1;
+const serial=n=>Number.isSafeInteger(n)&&n>0;
+function localControls() {
+  if (!playing(hero) || document.querySelector("dialog[open]")) return [0,0,0,0];
+  return controls();
+}
+function requestRaid(task) {
+  if (!playing(hero) || duo.persisting) return;
+  const [x,z]=localControls();
+  if (task==="dash") target=null;
+  if (duo.host) {
+    raidAction(hero,task,x,z);
+    raidSave();
+  } else sendPacket(["act",++duo.order,task,x,z]);
+}
+function postReport() {
+  sendPacket(["ack",duo.receipt,Number(duo.persisting)]);
+}
+function lockPacket() {
+  const player=a=>[places.indexOf(a.zone),a.p.x,a.p.z,a.root.rotation.y,a.hp,a.cd,a.fallen,
+    a.aid,a.turn,a.dash,a.evade,a.potions,a.memory];
+  const boss=[bossPos.x,bossPos.z,guardian.root.rotation.y,guardian.hp,phases.indexOf(fight.state),
+    fight.phase,fight.rise,+fight.wet,fight.exposed,fight.time,guardian.arm.rotation.x,
+    ...columns.map(c=>+c.visible)];
+  return ["state",++duo.sequence,+duo.ready,duo.pathClock,boss,...duo.players.map(player)];
+}
+function validRunner(v,a) {
+  if (!numbers(v,13,100000) || !places[v[0]] || Math.abs(v[2])>8 || !Number.isInteger(v[4]) ||
+      v[4]<0 || v[4]>100 || !Number.isInteger(v[11]) || v[11]<0 || v[11]>a.potions ||
+      !flag(v[12]) || v[12]<a.memory || (v[12] && !a.eligible)) return false;
+  if (!v.slice(5,11).every(n=>n>=0&&n<=20)) return false;
+  if (v[0]===2) return Math.abs(v[1]-galleryX)<9.36 && Math.abs(v[2])<2.59;
+  if (v[0]<3) return Math.hypot(v[1]-centerX,v[2])<=7.51;
+  return v[1]>=58 && v[1]<=116;
+}
+function acceptLock(data) {
+  const [,seq,ready,clock,boss,...runners]=data;
+  if (data.length!==7 || !serial(seq) || seq<=duo.lastFrame || !flag(ready) ||
+      !Number.isFinite(clock) || clock<0 || clock>86400 ||
+      !numbers(boss,14,raidLife) || !phases[boss[4]] || ![1,2,3].includes(boss[5]) ||
+      !flag(boss[7]) || !boss.slice(11).every(flag) || Math.hypot(boss[0]-centerX,boss[1])>8 ||
+      !Number.isInteger(boss[3]) || boss[3]<0 || boss[3]>guardian.hp ||
+      !runners.every((v,i)=>validRunner(v,duo.players[i]))) return false;
+  const won=phases[boss[4]]==="won";
+  if (won!==(boss[3]===0) || (duo.won&&!won) || (ready&&!won)) return false;
+  for (const [i,v] of runners.entries()) {
+    const a=duo.players[i], zone=places[v[0]];
+    if ((!inPlay(a) && a.zone!==zone) || (!won && zone!=="fight" && zone!=="lost") ||
+        (won && zone==="fight") || (zone==="out" && (!duo.receipt || !duo.won))) return false;
+  }
+  if (duo.persisting) return false;
+  duo.lastFrame=seq;
+  duo.won=won;
+  duo.ready=!!ready;
+  duo.pathClock=clock;
+  const [x,z,yaw,hp,state,phase,rise,wet,exposed,time,arm]=boss;
+  if (guardian.hp>hp && !won) showDamage(guardian,guardian.hp-hp);
+  bossPos.set(x,0,z);
+  guardian.root.rotation.y=yaw;
+  guardian.hp=hp;
+  Object.assign(fight,{phase,rise,wet:!!wet,exposed});
+  setBossState(phases[state],time);
+  guardian.arm.rotation.x=arm;
+  warningArea.position.copy(bossPos);
+  warningArea.rotation.y=yaw;
+  strip.visible=phase===3;
+  fan.visible=!strip.visible;
+  flood.visible=!!wet;
+  columns.forEach((g,i)=>g.visible=!!boss[11+i]);
+  runners.forEach((v,i)=>{
+    const a=duo.players[i];
+    const [place,px,pz,y,life,cd,fallen,aid,turn,dash,evade,potions,memory]=v;
+    const zone=places[place];
+    if (zone!==a.zone || Math.hypot(px-a.p.x,pz-a.p.z)>2.2) {
+      a.p.set(px,0,pz);
+      if (a===hero) target=null;
+    }
+    Object.assign(a,{zone,hp:life,cd,fallen,aid,turn,dash,evade,potions,memory,px,pz});
+    a.root.rotation.y=y;
+  });
+  raidSave();
+  return true;
+}
+function receiveLock(data) {
+  if (!Array.isArray(data)) return false;
+  const [kind,n,task,x,z]=data;
+  if (kind==="quit" && !duo.won) {
+    leaveDuo("Seu aliado deixou a caçada.");
+    return true;
+  }
+  if (!duo.host) {
+    if (kind==="state") return acceptLock(data);
+    if (kind==="end" && duo.receipt===2) {
+      sendPacket(["bye"]);
+      leaveDuo("Expedição encerrada.");
+      return true;
+    }
+    return false;
+  }
+  if (kind==="bye" && duo.finished) {
+    leaveDuo("Expedição encerrada.");
+    return true;
+  }
+  if (kind==="ack" && [0,1,2].includes(n) && flag(task)) {
+    if ((n===2 && inPlay(duo.friend)) || (n===1 && !duo.won)) return false;
+    duo.otherReceipt=Math.max(duo.otherReceipt,n);
+    duo.remotePause=!!task;
+    return true;
+  }
+  if (!serial(n)) return false;
+  if (kind==="act" && n>duo.lastOrder && orders.includes(task) && numbers([x,z],2,1)) {
+    duo.lastOrder=n;
+    if (duo.connected && !duo.persisting && !duo.remotePause) raidAction(duo.friend,task,x,z);
+    return true;
+  }
+  if (kind!=="input" || n<=duo.lastInput || !numbers(task,4,1)) return false;
+  duo.connected=true;
+  duo.lastInput=n;
+  duo.input=task;
+  duo.remoteTime=performance.now();
+  return true;
+}
+function bindMotion(l,dc) {
+  l.motion=dc;
+  dc.onmessage=e=>readPacket(l,e,true);
+}
+function readPacket(l,e,fast=false) {
+  if (l!==link || !duo.active || typeof e.data!=="string" || e.data.length>2048) return;
+  const now=performance.now();
+  if (!l.rateAt || now-l.rateAt>1000) {l.rateAt=now;l.count=0;}
+  if (++l.count>90) return;
+  try {
+    const data=JSON.parse(e.data);
+    if (lockRun()) {
+      if (fast && data?.[0]!== (l.host?"input":"state")) return;
+      if (!receiveLock(data)) return;
+    } else if (l.host) {
+      if (!numbers(data,4,1)) return;
+      duo.input=data;
+      if (data[3]) duo.remoteHeal=true;
+    } else if (!receiveState(data)) return;
+    if (l===link) l.last=now;
+  } catch {}
+}
+
+function raidHud() {
+  const a=hero,b=duo.friend,watch=watchRaid();
+  const revive=a.aid||b.aid;
+  $("reviveBar").hidden=!revive;
+  if (revive) $("reviveBar").value=3-revive;
+  const state=p=>p.zone==="out"?"Extraído":p.zone==="lost"?"Fora de combate":
+    p.fallen?"Caído · "+Math.ceil(p.fallen)+" s":p.hp+" PV";
+  const label=state(b);
+  if ($("altarMenu").open && b.fallen && $("clue").dataset.timer!==String(Math.ceil(b.fallen))) {
+    $("clue").dataset.timer=String(Math.ceil(b.fallen));
+    $("clue").textContent="Seu aliado caiu na galeria! Entre para reanimá-lo em até "+Math.ceil(b.fallen)+" s.";
+    $("explore").textContent="Socorrer o aliado";
+  } else if ($("altarMenu").open && b.zone==="lost" && $("clue").dataset.timer!=="lost") {
+    $("clue").dataset.timer="lost";
+    $("clue").textContent="Seu aliado caiu. O saque salvo dele foi preservado.";
+    $("extract").textContent="Extrair 1 fragmento e voltar";
+    $("explore").textContent="Explorar a galeria";
+  }
+  const rescue=canAid(a,b);
+  const key=[a.hp,a.zone,label,b.zone,Math.ceil(a.fallen),Math.ceil(a.aid),a.turn>0,
+    rescue,duo.ready,duo.remotePause,duo.persisting,save.potions,coins(),save.memory,
+    guardian.hp,fight.phase,fight.wet,Math.ceil(fight.rise),fight.exposed>0,!!closeValve(),a.memory,
+    a.zone==="gallery" && a.p.distanceTo(returnPoint)<2.1,
+    a.zone==="gallery" && a.p.distanceTo(echoPoint)<2.1,duo.receipt].join("|");
+  if (duo.lastHud===key) return;
+  duo.lastHud=key;
+  ui();
+  $("hud").classList.toggle("watching",watch || !!a.fallen);
+  $("hud").classList.toggle("critical",!watch&&a.hp<=25);
+  $("ally").dataset.down=String(!!b.fallen);
+  $("ally").textContent=(duo.host?"Visitante":"Anfitrião")+" · "+label;
+  $("heal").classList.toggle("wait",!save.potions);
+  $("use").hidden=true;
+  $("rune").hidden=true;
+  const prompt=label=>{ $("action").textContent=label; $("use").hidden=false; };
+  const status=msg=>{ $("pending").hidden=false;$("pending").textContent=msg; };
+  if (!duo.won) {
+    status("Dupla · "+(save.rune || "Sem runa"));
+    if (closeValve()) prompt(a.turn?"Girando…":"Girar válvula");
+  } else {
+    $("chapter").textContent="Eclusa liberta";
+    status("1 fragmento em risco");
+    $("goal").textContent=b.zone==="gallery" ? "Aliado na galeria" :
+      b.zone==="out" ? "Aliado já extraiu" : "Escolha seu destino no altar";
+    if (a.zone==="altar" && duo.ready) prompt("Altar");
+    if (a.zone==="gallery") {
+      $("chapter").textContent="Galeria do Bronze";
+      $("goal").textContent=!a.eligible?"Ajude o aliado e volte ao cristal verde":
+        a.memory?"Volte ao cristal verde":"Recupere a voz de Nilo";
+      if (a.p.distanceTo(returnPoint)<2.1) prompt("Voltar ao altar");
+      if (a.p.distanceTo(echoPoint)<2.1 && !a.memory && a.eligible) prompt("Recolher memória");
+    }
+  }
+  if (watch) {
+    $("chapter").textContent="Espectador";
+    $("goal").textContent=b.zone==="gallery"?"Aliado na galeria":b.zone==="altar"?"Aliado no altar":"Acompanhando o aliado";
+    status(a.zone==="out"?"+1 fragmento · Salvo":"Fora de combate");
+  } else if (a.fallen) {
+    $("goal").textContent="Aguarde o aliado · "+Math.ceil(a.fallen)+" s";
+    status(b.aid?"Reanimando…":"Você caiu");
+  } else if (b.fallen) {
+    $("goal").textContent=a.aid?"Reanimando · "+Math.ceil(a.aid)+" s":
+      a.zone!==b.zone?"Vá até o aliado na galeria":"Aproxime-se do aliado";
+    status("Resgate · "+Math.ceil(b.fallen)+" s");
+    if (rescue) prompt(a.aid?"Reanimando…":"Reanimar · 3 s");
+  }
+  if ((duo.won&&!duo.ready) || duo.remotePause) status("Aguardando gravação da dupla…");
+}
+function renderRaid(dt,t) {
+  const focus=lockView();
+  const area=focus.zone==="gallery"?"gallery":duo.won?"altar":"fight";
+  if (duo.screen!==area) {
+    duo.screen=area;
+    clear();
+    angle=0;
+    gallery.visible=area==="gallery";
+    chamber.visible=!gallery.visible;
+    altar.visible=duo.won;
+    guardian.root.visible=!duo.won;
+    $("hud").classList.toggle("inGallery",gallery.visible);
+    $("gallerySignal").hidden=!gallery.visible;
+  }
+  if (duo.localZone!==hero.zone) {
+    const previous=duo.localZone;
+    duo.localZone=hero.zone;
+    clear();
+    if (hero.zone==="gallery") say("Espere o piso livre. O círculo central é seguro.");
+    if (previous==="gallery" && hero.zone==="altar") lockAltar();
+    if (hero.zone==="out") say("Extração salva. Aguarde seu aliado.");
+  }
+  for (const a of duo.players) {
+    a.root.visible=inPlay(a) && a.zone===area;
+    a.body.rotation.z=a.fallen?1.32:0;
+    a.arm.rotation.y=Math.max(0,a.cd-.12)*5;
+  }
+  duo.friendRing.material=duo.friend.fallen?mats[fire]:emerald;
+  trail.visible=hero.dash>0 && hero.root.visible;
+  recovery=hero.evade;
+  dashLabel();
+  arrow.visible=false;
+  if (gallery.visible) {
+    animateJets(duo.pathClock,t);
+    relic.visible=!focus.memory && !!focus.eligible;
+    if (relic.visible && !reduced.matches) {
+      relic.rotation.y=t*1.45;
+      relic.position.y=1.54+.12*Math.sin(2*t);
+    }
+  }
+  if (playing(hero)) {
+    const b=duo.friend;
+    const dest=b.fallen && b.zone===hero.zone?b.p:gallery.visible?
+      (relic.visible?echoPoint:returnPoint):duo.won?chamber.position:null;
+    if(dest) {
+      arrow.visible=true;
+      arrow.position.copy(dest).sub(hero.p).clampLength(0,3.5).add(hero.p);
+      arrow.position.y=2.45;
+    }
+  }
+  raidHud();
+}
+function raidFrame(dt,t) {
+  if (duo.host) {
+    duo.step+=dt;
+    while (duo.step>=1/30) {
+      lockStep(1/30,t);
+      duo.step-=1/30;
+    }
+    raidSave();
+    if (!lockRun()) return;
+    if (duo.won && duo.receipt && duo.otherReceipt) duo.ready=true;
+    if (duo.receipt===2 && duo.otherReceipt===2 && (!duo.finished || performance.now()-duo.finished>800)) {
+      duo.finished=performance.now();
+      sendPacket(["end"]);
+    }
+  } else {
+    for (const a of duo.players) {
+      if (a.px===undefined) continue;
+      const k=1-Math.exp(-30*dt),dx=a.px-a.p.x,dz=a.pz-a.p.z;
+      a.p.x+=dx*k;a.p.z+=dz*k;
+      if (Math.hypot(dx,dz)>.045) a.legs.forEach((leg,i)=>leg.rotation.x=Math.sin(12*t+i*Math.PI)*.5);
+    }
+  }
+  duo.elapsed+=dt;
+  if (duo.elapsed>=1/15) {
+    duo.elapsed%=1/15;
+    // Recibos, mudanças de área e vida também seguem pelo canal confiável.
+    if (duo.host) {
+      if (!duo.persisting) {
+        const packet=lockPacket();
+        const stamp=JSON.stringify([duo.won,duo.ready,...duo.players.map(a=>[a.zone,a.hp,a.memory,a.potions])]);
+        sendPacket(packet,stamp===duo.lastStamp && duo.sequence%15!==0);
+        duo.lastStamp=stamp;
+      }
+    } else {
+      sendPacket(["input",++duo.sequence,localControls()],true);
+      if (duo.sequence%8===1) postReport();
+    }
+  }
+  renderRaid(dt,t);
 }
 
 ui();
