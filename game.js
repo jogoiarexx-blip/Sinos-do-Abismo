@@ -1,17 +1,270 @@
 "use strict";
+const prefKey="sinos-abismo.video";
+const options={video:"auto",large:false,calm:false,vibration:false,zoom:1,mute:false,autoStrike:false,meter:false};
+try {
+  const pref=JSON.parse(localStorage.getItem(prefKey));
+  if (pref) {
+    if (["auto","low","high"].includes(pref.video)) options.video=pref.video;
+    if ([.85,1,1.22].includes(pref.zoom)) options.zoom=pref.zoom;
+    for (const k of ["large","calm","vibration","mute","autoStrike","meter"]) options[k]=pref[k]===true;
+  }
+} catch {}
+const systemMotion=matchMedia("(prefers-reduced-motion: reduce)");
+const reduced={get matches(){return options.calm || systemMotion.matches;}};
+
 const $ = (id) => document.getElementById(id),
   T = THREE,
   scene = new T.Scene(),
   cam = new T.OrthographicCamera(-10, 10, 10, -10, 0.1, 120),
   renderer = startRenderer();
 function startRenderer() {
+  const canvas=document.createElement("canvas");
   try {
-    return new T.WebGLRenderer({antialias:true});
-  } catch (error) {
-    $("graphicsError").hidden=false;
-    $("play").hidden=$("party").hidden=true;
-    throw error;
+    const attributes={antialias:true,alpha:false};
+    const context=canvas.getContext("webgl2",attributes) || canvas.getContext("webgl",attributes);
+    if (context && (context.drawArraysInstanced || context.getExtension("ANGLE_instanced_arrays"))) return new T.WebGLRenderer({canvas,context,antialias:true});
+  } catch (error) {console.warn("WebGL indisponível",error);}
+  const sheet=document.createElement("canvas"), ink=sheet.getContext("2d");
+  if (ink) return paintVigil(sheet,ink);
+  $("graphicsError").hidden=false;
+  $("play").hidden=$("party").hidden=true;
+  throw Error("Não foi possível iniciar o desenho do jogo.");
+}
+
+// Sem WebGL, projetar o mesmo mundo no plano do chão. A câmera, as áreas
+// de dano, o toque, a partida em dupla e o progresso continuam compartilhados.
+function paintVigil(canvas,c) {
+  let ratio=1,tile,unit,seaPaint;
+  const projection=new T.Matrix4(), brass="#edb35c",light="#ffe8a5",foam="#63f6e1",night="#0b1929";
+  function box(x,z,w,d,color) {
+    c.fillStyle=color;
+    c.fillRect(x,z,w,d);
   }
+  function finish(color,border,width=.06) {
+    if (color) {c.fillStyle=color;c.fill();}
+    if (border) {c.strokeStyle=border;c.lineWidth=width;c.stroke();}
+  }
+  function disc(x,z,r,color,border,width) {
+    c.beginPath();c.arc(x,z,r,0,Math.PI*2);
+    finish(color,border,width);
+  }
+  function shape(color,...points) {
+    c.beginPath();
+    for(let i=0;i<points.length;i+=2) c.lineTo(points[i],points[i+1]);
+    c.closePath();
+    finish(color);
+  }
+  function glow(x,z,r,color) {
+    const halo=c.createRadialGradient(x,z,0,x,z,r);
+    halo.addColorStop(0,color);halo.addColorStop(1,color.slice(0,7)+"00");
+    box(x-r,z-r,r*2,r*2,halo);
+  }
+  function upright(x,z,s=1) {
+    c.save();
+    c.translate(x,z);
+    const pos=c.getTransform();
+    c.setTransform(unit*s,0,0,unit*s,pos.e,pos.f);
+  }
+  function jewel(x,z,color) {
+    upright(x,z);
+    glow(0,0,.77,color+"aa");
+    shape(color,0,-.36,.23,0,0,.36,-.23,0);
+    shape("#fff6cf",0,-.36,0,.1,-.23,0);
+    c.restore();
+  }
+  function floor(x,w,d,tint) {
+    const left=x-w/2,top=-d/2;
+    box(left,top,w,d+.33,night);
+    box(left,top,w,d,tile);
+    box(left,top,w,d,tint);
+    for (const edge of [-1,1]) {
+      box(left,edge*(d/2-.2)-.15,w,.3,"#56657a");
+      box(left,edge*(d/2-.46)-.03,w,.06,brass);
+    }
+  }
+  function road() {
+    for (const [x,w,d] of [[-1.5,16,15],[10.5,8,5],[19,9,15],[37.5,16,15],[27.5,6,5]]) {
+      if (x>23 && !save.win) continue;
+      floor(x,w,d,x>23?"#133f49cc":"#0d1b37bb");
+    }
+    if(!particles.hideWindows.value) for(let x=-8;x<=21;x+=3.25) {
+      if (x>6 && x<15) continue;
+      upright(x,-7);
+      box(-1.55,-3.6,3.1,3.6,"#2c354c");
+      shape("#14364a",-1.82,-3.45,0,-5.05,1.82,-3.45);
+      box(-1.7,-3.51,3.4,.08,brass);
+      for(const h of [-2.95,-1.5]) for(const col of [-1,0,1]) {
+        box(col-.31,h,.62,1,night);
+        box(col-.18,h+.09,.36,.68,"#ffbc56");
+        box(col-.03,h,.06,.9,night);
+        glow(col,h+.46,.88,"#ffba5333");
+      }
+      c.restore();
+    }
+    for (let x=2.5;x<(save.win?44:20);x+=2) shape(light,x,0,x-.3,-.22,x-.18,0,x-.3,.22);
+    for (const x of torches) for (const z of [-4,4]) {
+      disc(x,z,.61,night,brass);
+      upright(x,z);
+      box(-.35,-1.38,.7,1.35,"#344161");
+      box(-.5,-1.48,1,.21,brass);
+      glow(0,-1.75,2.5,"#ff753ade");
+      shape("#ff9432",-.28,-1.45,-.32,-1.95,0,-2.5,.32,-1.78,.2,-1.45);
+      disc(0,-1.72,.21,light);
+      c.restore();
+    }
+    disc(-3,0,1.94,"#19243b",brass,.13);
+    disc(-3,0,1.53,"#2b2132",brass);
+    upright(-3,0);
+    glow(0,-1.7,3.9,"#fba13a88");
+    for(const side of [-1,1]) {
+      box(side*1.48-.2,-3.85,.4,3.85,"#962a35");
+      box(side*1.48-.25,-.42,.5,.44,brass);
+      box(side*1.48-.04,-3.65,.08,3.3,brass);
+      shape(brass,side*1.48,-4.66,side*1.48-.35,-3.75,side*1.48+.35,-3.75);
+    }
+    box(-1.91,-3.95,3.82,.45,night);
+    box(-1.95,-3.95,3.9,.1,brass);
+    box(-.1,-3.65,.2,1,brass);
+    disc(0,-.94,.23,brass);
+    const metal=c.createLinearGradient(-1,0,1,0);
+    for (const [x,k] of [[0,"#79412c"],[.35,"#ffe18b"],[.78,"#b26a2b"],[1,brass]]) metal.addColorStop(x,k);
+    disc(0,-2.39,.76,metal);
+    shape(metal,-.76,-2.39,.76,-2.39,.82,-1.52,1.1,-1.1,-1.1,-1.1,-.82,-1.52);
+    box(-1.08,-1.18,2.16,.11,light);
+    box(-.79,-1.87,1.58,.09,"#83502c");
+    for(const x of [-.56,0,.56]) shape("#814a2a",x,-2.39,x+.13,-2.2,x,-2.01,x-.13,-2.2);
+    c.restore();
+    if (smith.visible) {
+      upright(smith.position.x,smith.position.z);
+      if (bench.visible) {
+        box(-1.16,-1.27,2.32,.68,"#693727");
+        box(-1.16,-1.33,2.32,.16,brass);
+      }
+      shape("#c45227",-.46,0,0,-1.82,.46,0);
+      disc(0,-1.41,.32,"#fad498","#843825",.13);
+      if (cage.visible) {
+        for(let x=-1;x<=1;x+=.5) box(x,-2.3,.08,2.4,night);
+        for(const h of [-2.3,-.9,0]) box(-1.1,h,2.2,.16,night);
+        disc(0,-.75,.22,brass);
+      }
+      c.restore();
+    }
+    if (gate.visible) jewel(44,0,foam);
+  }
+  function arena() {
+    const x=centerX;
+    disc(x,0,8.35,tile,night,.64);
+    disc(x,0,8.35,flood.visible?"#096d9cbd":"#0d2947bb","#688493",.36);
+    for(const r of [2.8,5.5,7.85]) disc(x,0,r,null,brass);
+    for(const g of valves) {
+      const v=x+g.position.x;
+      disc(v,0,.68,night,foam,.1);
+      for(let i=0;i<6;i++) {
+        c.save();c.translate(v,0);c.rotate(i*Math.PI/3);
+        box(-.07,0,.14,.8,brass);c.restore();
+      }
+      if (fight.wet) glow(v,0,1.85,"#65fadacc");
+    }
+    for (const g of columns) if(g.visible) {
+      upright(x+g.position.x,g.position.z);
+      box(-.48,-1.62,.96,1.62,night);
+      box(-.41,-1.45,.63,1.35,"#667795");
+      box(-.55,-1.62,1.1,.22,brass);
+      disc(0,-1.78,.28,foam);
+      c.restore();
+    }
+    if (altar.visible) jewel(x,0,foam);
+    if (warningArea.visible) {
+      c.save();c.translate(bossPos.x,bossPos.z);c.rotate(-warningArea.rotation.y);
+      c.beginPath();
+      if (fight.phase===3) c.rect(-1.2,0,2.4,15.6);
+      else {c.arc(0,0,3.5,0,Math.PI);c.closePath();}
+      finish("#ff4618a8","#ffb079",.1);
+      c.restore();
+    }
+    if (guardian.root.visible) knight(guardian,"boss");
+  }
+  function passage() {
+    floor(galleryX,20,6,"#0e3246ce");
+    disc(galleryX,0,1.45,"#096f6466",foam);
+    for(const j of jets) {
+      const x=galleryX+j.x;
+      box(x-1.3,-2.8,2.6,5.6,j.mode==="Alerta"?"#d34117c9":j.mode==="Jato"?"#31d8ffbb":"#2bdbb433");
+      if (j.mode!=="Livre") for(let z=-2.72;z<2.6;z+=.7)
+        shape(j.mode==="Alerta"?light:"#c1feff",x-1.3,z,x+1.3,z+.32,x+1.3,z+.56,x-1.3,z+.18);
+    }
+    jewel(returnPoint.x,0,foam);
+    if(relic.visible) jewel(echoPoint.x,0,light);
+  }
+  function knight(a,who) {
+    const {x,z}=a.p,boss=who==="boss",foe=who==="foe",hostile=foe||boss;
+    const cape=hostile?"#0f535c":who==="ally"?"#256599":"#b72f33",trim=hostile?foam:brass;
+    if(foe && a.wind>0) disc(x,z,1.65,"#ff422477","#ffa066");
+    disc(x,z,boss?1.46:.69,"#06121e99",hostile?null:trim);
+    upright(x,z,boss?1.72:foe?.92:1);
+    if(duo.active && a.fallen) c.rotate(-1.25);
+    shape(cape,0,-1.6,.85,-.05,0,-.19,-.85,-.05);
+    for(const side of [-1,1]) box(side*.24-.13,-.6,.26,.59,night);
+    disc(0,-.88,.48,"#223755",trim,.08);
+    shape(trim,-.24,-1.05,0,-.69,.24,-1.05,0,-.94);
+    if(!hostile) shape(cape,-.12,-1.94,.04,-2.44,.41,-2.58,.16,-1.9);
+    disc(0,-1.57,.46,night,trim,.08);
+    shape("#566a88",-.42,-1.58,-.33,-1.94,0,-2.06,.35,-1.89,.42,-1.58);
+    box(-.46,-1.68,.92,.1,trim); box(-.05,-1.68,.1,.5,trim);
+    for(const side of [-1,1]) {
+      box(.23*side-.09,-1.52,.18,.09,hostile?foam:light);
+      if(boss) shape(brass,.36*side,-1.87,.57*side,-2.42,.67*side,-1.74);
+    }
+    disc(.56,-.69,.38,cape,trim,.085);
+    shape(trim,.56,-.9,.71,-.69,.56,-.48,.41,-.69);
+    c.translate(-.56,-.68);
+    c.rotate(a.wind>0?-.55:a.arm.rotation.y-.29);
+    shape(hostile?foam:who==="hero" && mark.visible?light:"#e3f8ff",-.12,0,-.1,-.84,0,-1.12,.12,-.84,.12,0);
+    box(-.26,-.09,.52,.12,brass);
+    c.restore();
+    if(foe) {
+      upright(x,z);
+      box(-.62,-2.29,1.24,.15,night);
+      box(-.58,-2.25,a.bar.scale.x,.08,"#ff7357");
+      c.restore();
+    }
+  }
+  function render() {
+    if (!tile) {
+      tile=c.createPattern(stoneMap.image,"repeat");
+      tile.setTransform(new DOMMatrix().scale(1/64));
+    }
+    const w=canvas.width,h=canvas.height;
+    c.setTransform(1,0,0,1,0,0);
+    box(0,0,w,h,seaPaint);
+    const m=projection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements;
+    unit=h/(cam.top*2);
+    c.setTransform(w*m[0]/2,-h*m[1]/2,w*m[8]/2,-h*m[9]/2,w*(1+m[12])/2,h*(1-m[13])/2);
+    const offset=reduced.matches?0:Math.sin(last)*.25;
+    for(let i=0;i<135;i++) box(viewCenter.x-20+i*7%41+offset,i*17%29-14,1.1,.055,"#51cad522");
+    if(gallery.visible) passage();
+    else if(chamber.visible) arena();
+    else {
+      road();
+      for(const a of duo.active?duo.foes:mobs) if(a.hp>0) knight(a,"foe");
+    }
+    if(duo.active && duo.friend?.root.visible) knight(duo.friend,"ally");
+    if(hero.root.visible) knight(hero,"hero");
+    if(arrow.visible) {
+      upright(arrow.position.x,arrow.position.z);
+      c.translate(0,-arrow.position.y*.81);
+      shape(light,0,0,-.28,-.36,0,-.24,.28,-.36);
+      c.restore();
+    }
+  }
+  return {compat:true,domElement:canvas,capabilities:{getMaxAnisotropy:()=>1},
+    info:{render:{calls:0}},render,setPixelRatio(value){ratio=value;},
+    setSize(w,h) {
+      canvas.width=Math.floor(w*ratio);canvas.height=Math.floor(h*ratio);
+      canvas.style.width=w+"px";canvas.style.height=h+"px";
+      seaPaint=c.createLinearGradient(0,0,0,canvas.height);
+      seaPaint.addColorStop(0,"#0a1a31");seaPaint.addColorStop(.55,"#0f4759");seaPaint.addColorStop(1,"#08172c");
+    }};
 }
 document.body.prepend(renderer.domElement);
 scene.background = new T.Color(0x0c1b32);
@@ -61,7 +314,7 @@ function pillar(p, x, z, h) {
 }
 // Os dois mapas são gerados uma vez. O piso repete a pedra em coordenadas
 // do mundo. Luz, musgo e oclusão variam pelas cores dos vértices.
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+
 let paintSeed = 757;
 function grain() {
   paintSeed = (paintSeed * 16807) % 2147483647;
@@ -217,6 +470,7 @@ function glow(x,y,z,size,tint,alpha=0.55,drift=0) {
 // Todas as luzes suaves e faíscas compartilham uma única chamada.
 function lanterns(){
   const positions=[],colors=[],params=[];
+  const landmarkLights=lights.length;
   for(let i=0;i<300;i++) {
     const x=grain()*86-10;
     glow(x,grain()*4.5,grain()*17-8.5,0.045+grain()*0.17,
@@ -261,7 +515,10 @@ function lanterns(){
         gl_FragColor=vec4(light.rgb,light.a*v*v*v*v);
       }`
   });
-  scene.add(new T.Points(geo,material));
+  const sparks=new T.Points(geo,material);
+  scene.add(sparks);
+  material.uniforms.sparks={value:sparks};
+  material.uniforms.lamps={value:landmarkLights};
   return material.uniforms;
 }
 // Une as partes rígidas em coordenadas locais. Modelos repetidos usam a
@@ -530,9 +787,9 @@ buildStreet();
 const clipping=new T.Frustum(), viewProjection=new T.Matrix4();
 function cullStreet(orbit) {
   shore.visible=statics.visible=!fight.active;
-  if (fight.active) return;
   cam.updateMatrixWorld();
   clipping.setFromProjectionMatrix(viewProjection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+  if (fight.active) return;
   for(const mesh of statics.children) mesh.visible=clipping.intersectsBox(mesh.boundingBox);
   // Evita que o casario esconda o herói ao girar para o outro lado da praça.
   particles.hideWindows.value=Number(running && Math.cos(orbit)<-0.3 && hero.p.z<0.5);
@@ -594,6 +851,7 @@ function actor(enemy = false) {
     part(arm,accent,0,0,1,.11,.15,.25,gem);
   }
   assemble(body,enemy?"drowned":"ferrante");
+  root.userData.fighter=true;
   return {root,body,legs,arm,p:root.position,hp:60,cd:0};
 }
 const hero = actor(),
@@ -777,7 +1035,7 @@ $("deliver").onclick = () => {
 // Um único contexto de áudio sob demanda. As batidas são sintetizadas localmente.
 let chime;
 function hammerNotes() {
-  if (!window.AudioContext) return;
+  if (options.mute || !window.AudioContext) return;
   try {
     chime ??= new AudioContext();
     chime.resume().catch(()=>{});
@@ -825,6 +1083,7 @@ function runeHit(m) {
   runeWait = 6;
 }
 function dodge() {
+  guide=null;
   if (lockRun()) return requestRaid("dash");
   if (!running || duo.active || recovery > 0 || viewTime || document.querySelector("dialog[open]")) return;
   const x = stick[0] + Number(!!keys.KeyD) - Number(!!keys.KeyA);
@@ -968,6 +1227,8 @@ assemble(mark,"hammerMark");
 mark.visible=false;
 const forgedMetal=new T.MeshBasicMaterial({color:0xffeb97});
 function equipVisual() {
+  // A troca de material da lâmina ou da placa exige reagrupar as instâncias.
+  if (groups.length) rebuildCrowd([]);
   mark.visible=save.tempered && save.weapon===3;
   arc.material.color.set(mark.visible ? 0xffbc36 : 0xffdf9b);
   blade.material = mark.visible ? forgedMetal : [steel, mats[fire], emerald, violet][save.weapon];
@@ -983,6 +1244,10 @@ function showGear() {
   $("archive").textContent=save.memory ?
     "Memórias 1/6 · O segundo avental — "+(save.contract?"Entregue a Iara":"Leve a gravação a Iara") :
     "Memórias 0/6 · O segundo avental — Investigue a galeria no altar da Eclusa.";
+  const best=save.fallen.length===5 ? 3 : owned().includes(2)?2:null;
+  const gain=best===null?0:equipment(best)[2]-equipment(save.weapon)[2];
+  $("gearNote").hidden=gain<=0;
+  if (gain>0) $("gearNote").textContent="Arma disponível com +"+gain+" ATQ sobre a atual";
   $("power").textContent =
     "Ataque " +
     equipment(save.weapon)[2] +
@@ -1091,8 +1356,7 @@ function ui() {
       ? "Derrote os afogados · " + save.kills + "/3"
       : !save.rescued ? "Solte Iara junto ao guincho"
       : !save.rune ? "Escolha uma runa com Iara na praça" : "Volte ao sino e toque";
-  $("use").hidden = save.kills < 3 || (save.win && hero.p.distanceTo(smith.position) > 2.5);
-  $("action").textContent = !save.rescued ? "Soltar Iara" : !save.rune || save.win ? "Runas" : "Sino";
+  if (!fight.active && !duo.active) roadPrompt();
   $("rune").textContent = save.rune ? "◇ " + save.rune : "";
   if (save.win && !save.rune) $("goal").textContent = "Visite Iara na praça para obter sua runa";
   if (save.guardians && save.rune && !fight.active && !duo.active) {
@@ -1111,6 +1375,9 @@ function ui() {
   $("reset").hidden = !(save.kills || save.win || save.duoKills);
 }
 function start(reset) {
+  clear();
+  lockSignal=-1;
+  lock.scale.setScalar(1);
   if (reset) {
     save = fresh();
     persist();
@@ -1152,6 +1419,9 @@ $("reset").onclick = () => {
   if (confirm("Apagar o progresso e reiniciar?")) start(true);
 };
 function clear() {
+  buffer=0;
+  padOwner=swordOwner=guide=null;
+  setAttack(false);
   keys = {};
   hold = false;
   target = null;
@@ -1229,7 +1499,7 @@ function ring() {
   clear();
   if (!confirm("A maré vai baixar e o nome de Nilo será apagado da oficina. Você poderá extrair 1 fragmento após o Guardião. Tocar o sino?")) return;
   save.win = true;
-  viewTime = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 3;
+  viewTime = reduced.matches ? 0 : 3;
   if (!viewTime) updateStory();
   equipVisual();
   spawnMarsh();
@@ -1242,6 +1512,7 @@ $("use").onclick = ring;
 $("rotate").onclick = () => (angle += Math.PI / 2);
 onkeydown = (e) => {
   if (!running || e.repeat || viewTime || document.querySelector("dialog[open]:not(#bag)")) return;
+  if (e.code==="KeyP" && !$("bag").open) return openPrefs();
   if (duo.active && e.code === "KeyI") return;
   if (e.code === "Space") e.preventDefault();
   if (e.code === "KeyI") {
@@ -1250,6 +1521,10 @@ onkeydown = (e) => {
     return;
   }
   if ($("bag").open) return;
+  if (e.code==="Space") {
+    pressAttack();
+    if (options.autoStrike) return;
+  }
   keys[e.code] = true;
   if (e.key === "Shift") dodge();
   if (e.code === "KeyE") ring();
@@ -1259,34 +1534,48 @@ onkeydown = (e) => {
 };
 onkeyup = (e) => (keys[e.code] = false);
 onblur = clear;
-let pad = $("pad");
-pad.onpointerdown = (e) => {
-  pad.setPointerCapture(e.pointerId);
+let pad=$("pad");
+pad.onpointerdown=e=>{
+  if (padOwner!==null || e.button!==0) return;
+  padOwner=e.pointerId;
+  pad.setPointerCapture(padOwner);
   pad.onpointermove(e);
 };
-pad.onpointermove = (e) => {
-  if (!pad.hasPointerCapture(e.pointerId)) return;
-  let b = pad.getBoundingClientRect(),
-    x = (e.clientX-b.left)*108/b.width-54,
-    y = (e.clientY-b.top)*108/b.height-54,
-    l = Math.max(36, Math.hypot(x, y));
-  stick = [x / l, y / l];
-  $("nub").style.transform =
-    "translate(" + (36 * x) / l + "px," + (36 * y) / l + "px)";
+pad.onpointermove=e=>{
+  if (e.pointerId!==padOwner) return;
+  const b=pad.getBoundingClientRect();
+  const x=e.clientX-b.left-b.width/2, y=e.clientY-b.top-b.height/2;
+  const len=Math.hypot(x,y),limit=b.width/3;
+  const scale=len<b.width*.075?0:1/Math.max(len,limit);
+  stick=[x*scale,y*scale];
+  $("nub").style.transform="translate("+stick[0]*36+"px,"+stick[1]*36+"px)";
 };
-pad.onlostpointercapture = () => {
-  stick = [0, 0];
-  $("nub").style.transform = "";
+pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{
+  if (padOwner!==e.pointerId) return;
+  padOwner=null;
+  stick=[0,0];
+  $("nub").style.transform="";
 };
-$("strike").onpointerdown = (e) => {
-  $("strike").setPointerCapture(e.pointerId);
-  hold = true;
+$("strike").onpointerdown=e=>{
+  if (swordOwner!==null || e.button!==0) return;
+  swordOwner=e.pointerId;
+  $("strike").setPointerCapture(swordOwner);
+  pressAttack();
+  hold=!options.autoStrike;
 };
-$("strike").onlostpointercapture = () => (hold = false);
+$("strike").onpointerup=$("strike").onpointercancel=$("strike").onlostpointercapture=e=>{
+  if (e.pointerId!==swordOwner) return;
+  swordOwner=null;
+  hold=false;
+  if (e.type==="pointercancel") {buffer=0;setAttack(false);}
+};
+$("strike").onclick=e=>{if (!e.detail && !e.pointerType) pressAttack();};
+document.addEventListener("visibilitychange",()=>{if (document.hidden) clear();});
 let ray = new T.Raycaster(),
   floor = new T.Plane(new T.Vector3(0, 1, 0), 0);
 renderer.domElement.onpointerdown = (e) => {
-  if (running) {
+  if (running && !viewTime && e.button===0) {
+    guide=null;
     ray.setFromCamera(
       {
         x: (e.clientX / innerWidth) * 2 - 1,
@@ -1337,14 +1626,8 @@ function tick(dt, t) {
     c = Math.cos(angle),
     s = Math.sin(angle),
     p = hero.p;
-  if (!fight.active) {
-    const atSmith = nearWorkshop();
-    const access = byGate() && !atSmith && save.rune;
-    const hidden = save.kills < 3 || (save.win && !atSmith && !access);
-    if ($("use").hidden !== hidden) $("use").hidden = hidden;
-    const action = access ? "Guardião" : !save.rescued ? "Soltar Iara" : atSmith && save.guardians ? "Oficina" : atSmith || !save.rune ? "Runas" : "Sino";
-    if ($("action").textContent !== action) $("action").textContent = action;
-  }
+  if (x || z) guide=null;
+  if (guide) followRoad();
   recovery = Math.max(0, recovery - dt);
   runeWait = Math.max(0, runeWait - dt);
   dashLabel();
@@ -1358,18 +1641,17 @@ function tick(dt, t) {
   } else if (target) {
     if (p.distanceTo(target) < 0.12) target = null;
     else if (!(
-      (hold || keys.Space) &&
+      attackPressed() &&
       mobs.some((m) => m.hp > 0 && m.p.distanceTo(p) < 2.25)
     ))
       move(hero, target.x - p.x, target.z - p.z, dt * 5, t);
   }
   cool -= dt;
   hero.arm.rotation.y = Math.max(0, cool - 0.12) * 5;
-  if (!trail.visible && (hold || keys.Space) && cool <= 0) {
+  if (!trail.visible && attackPressed() && cool <= 0) {
+    buffer=0;
     cool = 0.42;
-    let m = mobs
-      .filter((a) => a.hp > 0)
-      .sort((a, b) => a.p.distanceTo(p) - b.p.distanceTo(p))[0];
+    const [m]=nearest(hero,mobs);
     if (m && m.p.distanceTo(p) < 2.75) {
       hero.root.rotation.y = Math.atan2(m.p.x - p.x, m.p.z - p.z);
       const previousHealth=m.hp;
@@ -1431,9 +1713,7 @@ function tick(dt, t) {
     }
     m.arm.rotation.x *= 0.92;
   }
-  let dest = save.rescued && !save.rune ? smith.position :
-    mobs.find((m) => m.hp > 0)?.p || (save.rescued ? bell.position : cage.position);
-  if (gateReady() && save.rune) dest = shouldVisitSmith() ? smith.position : p.x < 10 ? bell.position : gate.position;
+  const dest=roadGoal() || bell.position;
   arrow.visible = save.fallen.length < 5 || !save.rune || (gateReady() && (!save.guardians || shouldVisitSmith()));
   arrow.position.copy(dest);
   arrow.position.y =
@@ -1703,6 +1983,7 @@ function openAltar() {
   $("secured").textContent="Salvos · 300 moedas, 1 bronze e Peitoral da Âncora. "+
     (save.memory?"Memória de Nilo preservada.":"");
   $("explore").hidden=save.memory || !!save.pending.helper;
+  $("extract").textContent=save.pending.helper?"Extrair 1 fragmento e voltar à praça":"Extrair 1 fragmento e voltar à oficina";
   $("clue").textContent=save.pending.helper?"Saque de visitante. Complete a Várzea para recuperar a memória.":save.contract ? "Memória entregue a Iara. Contrato concluído." :
     save.memory ? "Leve a memória de Nilo para a oficina de Iara." :
     "Atravesse dois jatos e recupere a voz de Nilo. Cada onda tira 20 PV. "+
@@ -1889,7 +2170,7 @@ function bossHud() {
   $("bossLife").textContent=(won?0:Math.max(1,Math.floor(guardian.hp*100/(lockRun()?raidLife:maxLife))))+"%";
   $("boss").value=Math.max(0,guardian.hp);
   $("use").hidden=!(won || closeValve());
-  $("action").textContent=won ? "Altar" : "Válvula";
+  $("action").textContent=won ? "Altar · 1 fragmento" : "Girar válvula";
 }
 function chamberTick(dt,t) {
   const team=lockRun();
@@ -1966,7 +2247,7 @@ function chamberTick(dt,t) {
     return;
   }
   if (f.state==="wind") {
-    fan.material.opacity=0.43+0.18*Math.cos(f.time*10);
+    fan.material.opacity=reduced.matches?.58:.43+.18*Math.cos(f.time*10);
     if (f.time>0) return;
     if (phase===3) setBossState("charge",2);
     else {
@@ -2000,20 +2281,105 @@ function chamberTick(dt,t) {
   }
 }
 
+// Instâncias para as partes rígidas dos personagens. A pose, a vida e as
+// colisões continuam nos objetos de cada ator. Os lotes vivem só nesta cena.
+const crowd=new T.Group(), crowdSphere=new T.Sphere(new T.Vector3(),4.5);
+scene.add(crowd);
+let cast=[], groups=[];
+function rebuildCrowd(roots) {
+  for(const item of cast) for(const [mesh] of item.parts) mesh.layers.enable(0);
+  for(const batch of groups) batch.dispose();
+  crowd.clear();
+  groups=[];
+  const byPart=new Map();
+  cast=roots.map(root=>({root,parts:[]}));
+  if (roots.length<3) return;
+  for (const item of cast) item.root.traverse(mesh=>{
+    if (!mesh.isMesh || mesh.material.transparent) return;
+    const name=mesh.geometry.id+"/"+mesh.material.id;
+    if (!byPart.has(name)) byPart.set(name,[]);
+    byPart.get(name).push({mesh,item});
+  });
+  for (const items of byPart.values()) {
+    if (items.length<2) continue;
+    const {geometry,material}=items[0].mesh;
+    const batch=new T.InstancedMesh(geometry,material,items.length);
+    batch.frustumCulled=false;
+    batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    for (const {item,mesh} of items) {
+      mesh.layers.disable(0);
+      item.parts.push([mesh,batch]);
+    }
+    groups.push(batch);
+    crowd.add(batch);
+  }
+}
+function updateCrowd() {
+  if (renderer.compat) return;
+  const roots=scene.children.filter(o=>o.userData.fighter && o.visible);
+  if (roots.length!==cast.length || roots.some((o,i)=>o!==cast[i].root)) rebuildCrowd(roots);
+  if (!groups.length) return;
+  for (const batch of groups) batch.count=0;
+  for (const item of cast) {
+    const root=item.root;
+    crowdSphere.center.copy(root.position);
+    if (!clipping.intersectsSphere(crowdSphere)) continue;
+    root.updateMatrixWorld();
+    for(const [mesh,batch] of item.parts) {
+      if (!mesh.visible) continue;
+      let parent=mesh.parent;
+      while(parent!==root && parent.visible) parent=parent.parent;
+      if (parent===root) batch.setMatrixAt(batch.count++,mesh.matrixWorld);
+    }
+  }
+  for (const batch of groups) {
+    batch.visible=batch.count>0;
+    if (batch.visible) batch.instanceMatrix.needsUpdate=true;
+  }
+}
+// A interface usa pixels CSS. Somente a superfície do jogo muda de resolução.
+let qualityScale=1, elapsedFrames=0, elapsedMs=0, fastRuns=0;
+const sample={fps:0,ms:0,calls:0,bytes:0,traffic:0};
+function pixelRatio() {
+  const area=innerWidth*innerHeight;
+  const cap=options.video==="low"?921600:renderer.compat?1440000:2600000;
+  return Math.min(devicePixelRatio,options.video==="low"?1:1.5,Math.sqrt(cap/area))*qualityScale;
+}
 function resize() {
-  // Limite de pixels em telas de alta densidade.
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.5,Math.sqrt(2600000/(innerWidth*innerHeight))));
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(innerWidth, innerHeight);
+}
+function frameBudget(seconds) {
+  if (seconds<=0 || seconds>.5 || document.hidden) return;
+  elapsedMs+=seconds*1000;
+  elapsedFrames++;
+  if (elapsedMs<1250) return;
+  sample.ms=elapsedMs/elapsedFrames;
+  sample.fps=1000/sample.ms;
+  sample.traffic=sample.bytes/elapsedMs;
+  if (options.meter || $("prefs").open) showMeter();
+  sample.bytes=0;
+  elapsedFrames=elapsedMs=0;
+  const adaptive=options.video==="auto" || options.video==="low";
+  if (!adaptive || !running || document.querySelector("dialog[open]")) return;
+  const target=matchMedia("(pointer:coarse)").matches || options.video==="low"?30:60;
+  fastRuns=sample.fps>target*.95?fastRuns+1:0;
+  const old=qualityScale;
+  if (sample.fps<target*.77) qualityScale=Math.max(.65,qualityScale-.1);
+  else if (fastRuns>=5) {qualityScale=Math.min(1,qualityScale+.05);fastRuns=0;}
+  if (Math.abs(old-qualityScale)>.001) resize();
 }
 onresize = resize;
 resize();
+const viewCenter=new T.Vector3();
 let last = 0;
 function frame(ms) {
   let t = ms / 1000,
     dt = Math.min(0.05, t - last);
+  frameBudget(t-last);
   last = t;
   lock.rotation.y = reduced.matches ? 0 : t * 3;
-  if (viewTime > 0 && running && !duo.active && !$("room").open && !$("bag").open) {
+  if (viewTime > 0 && running && !duo.active && !document.querySelector("dialog[open]")) {
     viewTime = Math.max(0, viewTime - dt);
     tide.position.y = -0.97 + 1.66 * Math.min(1, viewTime / 2);
     arrow.visible = false;
@@ -2021,17 +2387,20 @@ function frame(ms) {
   } else if (duo.active) duoFrame(dt, t);
   else if (running && !document.querySelector("dialog[open]")) tick(dt, t);
   else arrow.visible = false;
+  buffer=Math.max(0,buffer-dt);
+  visualSignals(dt);
   const inGallery=lockRun()?gallery.visible:fight.active && fight.state==="gallery";
   let aspect = innerWidth / innerHeight,
     h = inGallery ? Math.max(5.9,5.2/aspect) : fight.active ? Math.max(8.8, 8.8 / aspect) : running ? Math.max(5.75, 4.8 / aspect) : Math.max(4.55, 3.75 / aspect);
+  if (running && !fight.active) h*=options.zoom;
   cam.left = -h * aspect;
   cam.right = h * aspect;
   cam.top = h;
   cam.bottom = -h;
   cam.updateProjectionMatrix();
-  let center = running
-    ? hero.p.clone()
-    : new T.Vector3(aspect > 1 ? -6.1 : -2, aspect > 1 ? 1.65 : -.9, 0);
+  const center = running
+    ? viewCenter.copy(hero.p)
+    : viewCenter.set(aspect > 1 ? -6.1 : -2, aspect > 1 ? 1.65 : -.9, 0);
   if (inGallery) {
     center.set(lockRun()?lockView().p.x:hero.p.x,0.55,0);
     if (aspect>1.7 && Math.abs(Math.cos(angle))>.95) center.x=galleryX;
@@ -2059,7 +2428,11 @@ function frame(ms) {
     m.meter.quaternion.copy(m.root.quaternion).invert().multiply(cam.quaternion);
     m.bar.position.x=(m.bar.scale.x-1.15)*.5;
   }
+  const extras=options.video==="low" || qualityScale<.8 || reduced.matches ? 0 : 300;
+  particles.sparks.value.geometry.setDrawRange(0,particles.lamps.value+extras);
+  updateCrowd();
   renderer.render(scene, cam);
+  sample.calls=renderer.info.render.calls;
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -2316,8 +2689,11 @@ $("applyCode").onclick = async () => {
 };
 function sendPacket(packet,fast=false) {
   const dc = fast && link?.motion?.readyState==="open" ? link.motion : link?.dc;
-  if (dc?.readyState === "open" && dc.bufferedAmount < 32768)
-    dc.send(JSON.stringify(packet));
+  if (dc?.readyState === "open" && dc.bufferedAmount < 32768) {
+    const data=JSON.stringify(packet);
+    sample.bytes+=data.length;
+    dc.send(data);
+  }
 }
 function bindChannel(l, dc) {
   l.dc = dc;
@@ -2468,7 +2844,7 @@ function controls() {
     s = Math.sin(angle);
   let dx = x * c + z * s,
     dz = z * c - x * s;
-  const attack = Number(!!(hold || keys.Space));
+  const attack = Number(!!attackPressed());
   if (x || z) target = null;
   else if (target) {
     if (hero.p.distanceTo(target) < 0.24) target = null;
@@ -2875,6 +3251,7 @@ function lockCleanup() {
   $("gallerySignal").hidden=true;
   $("ally").removeAttribute("data-down");
   hero.root.visible=true;
+  hero.fallen=hero.aid=hero.turn=0;
   hero.body.rotation.z=0;
   hero.arm.rotation.y=0;
   angle=duo.oldAngle;
@@ -3054,6 +3431,7 @@ function readPacket(l,e,fast=false) {
   const now=performance.now();
   if (!l.rateAt || now-l.rateAt>1000) {l.rateAt=now;l.count=0;}
   if (++l.count>90) return;
+  sample.bytes+=e.data.length;
   try {
     const data=JSON.parse(e.data);
     if (lockRun()) {
@@ -3228,5 +3606,186 @@ function raidFrame(dt,t) {
   }
   renderRaid(dt,t);
 }
+
+// Um toque pode começar e acabar entre dois quadros. Conserve a intenção
+// até o próximo golpe disponível, sem empilhar ataques durante a recarga.
+let buffer=0,continuous=false,guide=null,padOwner=null,swordOwner=null;
+function attackPressed() {return hold || keys.Space || buffer>0 || continuous;}
+function setAttack(on) {
+  continuous=on;
+  $("strike").classList.toggle("loop",on);
+  $("attackLabel").textContent=on?"Parar":"Atacar";
+  $("strike").setAttribute("aria-pressed",String(on));
+}
+function pressAttack() {
+  if (options.autoStrike) {
+    setAttack(!continuous);
+    buffer=0;
+  } else buffer=.19;
+}
+function buzz(ms) {
+  if (options.vibration && navigator.vibrate && document.visibilityState==="visible") navigator.vibrate(ms);
+}
+const assistPoint=new T.Vector3();
+function roadGoal() {
+  if (save.kills<3) return mobs.find(m=>m.hp>0)?.p;
+  if (!save.rescued) return cage.position;
+  if (!save.rune || shouldVisitSmith()) return smith.position;
+  if (!save.win) return bell.position;
+  if (save.fallen.length<5) return mobs.find(m=>m.hp>0)?.p;
+  return hero.p.x<10 ? bell.position : gate.position;
+}
+function routeHint() {
+  const btn=$("route"), p=hero.p;
+  const dest=running&&!duo.active&&!fight.active&&!viewTime ? roadGoal() : null;
+  if (!dest || p.distanceTo(dest)<=2.3) {
+    if (!btn.hidden) btn.hidden=true;
+    if (guide) {guide=null;target=null;}
+    return;
+  }
+  if (btn.hidden) btn.hidden=false;
+  const name=dest===cage.position?"Gaiola":dest===smith.position?"Iara":
+    dest===gate.position?"Arena":dest===bell.position?"Sino":"Alvo";
+  const label=(guide?"Parar":"Ir · "+name)+" · "+Math.ceil(p.distanceTo(dest))+" m";
+  if ($("routeText").textContent!==label) $("routeText").textContent=label;
+  btn.classList.toggle("active",!!guide);
+  const theta=Math.atan2(dest.x-p.x,p.z-dest.z)+angle;
+  $("compass").style.transform="rotate("+theta+"rad)";
+}
+$("route").onclick=()=>{
+  if (!running || fight.active || duo.active || viewTime) return;
+  target=null;
+  guide=guide?null:roadGoal();
+  routeHint();
+};
+function followRoad() {
+  if (!guide) return;
+  const p=hero.p;
+  if (guide!==roadGoal() || p.distanceTo(guide)<=2.25) {
+    target=guide=null;
+    return;
+  }
+  // Entremos na ponte pelo centro e evitemos o sino e as tochas.
+  const sign=Math.sign(guide.x-p.x);
+  if (Math.abs(guide.x-p.x)>3) {
+    const nextX=p.x+sign*2.8;
+    const passBell=Math.min(p.x,guide.x)<-2 && Math.max(p.x,guide.x)>-4 && guide!==bell.position;
+    const z=passBell && Math.abs(p.x+3)<4.3?(p.z<0?-2.45:2.45):0;
+    target=assistPoint.set(nextX,0,z);
+  } else target=guide;
+}
+function roadPrompt() {
+  const near=nearWorkshop();
+  let action="";
+  if (save.kills===3 && !viewTime) {
+    if (!save.rescued && hero.p.distanceTo(cage.position)<=2.8) action="Soltar Iara";
+    else if (near) action=save.guardians?"Oficina":"Runas";
+    else if (byGate() && save.rune) action="Guardião";
+    else if (!save.win && save.rune && hero.p.distanceTo(bell.position)<=3.4) action="Tocar sino";
+  }
+  if ($("use").hidden===!!action) $("use").hidden=!action;
+  if (action && $("action").textContent!==action) $("action").textContent=action;
+}
+let lockSignal=-1, previousCue="", oldHealth=100;
+function visualSignals(dt) {
+  const f=fight;
+  if (running && hero.hp<oldHealth) buzz(30);
+  oldHealth=hero.hp;
+  if (!fight.active && running && !duo.active && !save.rescued) {
+    if (hero.p.x>6 && lockSignal<0) {
+      lockSignal=0;
+      hammerNotes();
+      say("Três batidas · Iara está na gaiola depois da ponte.");
+    }
+    if (lockSignal>=0 && lockSignal<2) {
+      lockSignal+=dt;
+      const beat=[0,.23,.64].some(n=>lockSignal>=n && lockSignal<n+.14);
+      lock.scale.setScalar(beat&&!reduced.matches?1.65:1);
+    }
+  }
+  if (running && !duo.active && !fight.active) roadPrompt();
+  routeHint();
+  const post=f.active && f.state==="won" && !gallery.visible;
+  $("use").classList.toggle("reward",post && !duo.active);
+  if (post && !duo.active) {
+    $("use").hidden=hero.p.distanceTo(chamber.position)>=2.4;
+    if ($("action").textContent!=="Altar · 1 fragmento") $("action").textContent="Altar · 1 fragmento";
+  }
+  let label="",fraction=0,safe=false;
+  if (f.active && guardian.hp>0 && !hero.fallen && !watchRaid()) {
+    const valve=lockRun()?hero.turn:f.turn;
+    if (valve) {
+      label="↻ Abrindo válvula";fraction=1-valve/.6;safe=true;
+    } else if (f.state==="wind" || f.state==="charge") {
+      const charge=f.phase===3;
+      label=f.state==="charge"?"➤ Investida":(charge?"➤ Investida":"◒ Varredura")+" · "+(Math.ceil(f.time*10)/10).toFixed(1).replace(".",",")+" s";
+      fraction=f.state==="charge"?1:1-f.time/(charge?1:1.2);
+    } else if (f.exposed>0) {
+      label="◆ Costas +25% · "+Math.ceil(f.exposed)+" s";fraction=f.exposed/5;safe=true;
+    } else if (f.phase===2 && !f.wet && f.rise<=3) {
+      label="≈ Maré · "+Math.ceil(f.rise)+" s";fraction=1-f.rise/3;
+    }
+  }
+  if (label!==previousCue) {
+    if (label && !safe && !previousCue) buzz(15);
+    previousCue=label;
+    $("alertBox").hidden=!label;
+    $("alertBox").classList.toggle("safe",safe);
+    $("alertText").textContent=label;
+  }
+  if (label) $("alertFill").style.transform="scaleX("+Math.min(1,Math.max(0,fraction))+")";
+}
+function syncPrefs() {
+  for(const [key,v] of Object.entries(options)) {
+    const el=$(key);
+    if (typeof v==="boolean") el.checked=v;
+    else el.value=String(v);
+  }
+  document.body.classList.toggle("large",options.large);
+  document.body.classList.toggle("calm",reduced.matches);
+  $("meterText").hidden=!options.meter;
+  $("modeTag").textContent=renderer.compat?"Modo compatível · 2D":"Vigília · 3D";
+  $("vibration").disabled=!navigator.vibrate;
+  $("listen").textContent=options.mute || !window.AudioContext ?
+    "Ritmo do martelo · duas batidas leves, uma forte":"Ouvir o ritmo do martelo";
+  $("listen").disabled=options.mute || !window.AudioContext;
+  $("calm").disabled=systemMotion.matches;
+  if (systemMotion.matches) $("calm").checked=true;
+}
+function openPrefs() {
+  clear();
+  syncPrefs();
+  $("controlGuide").textContent=matchMedia("(pointer:coarse)").matches?
+    "Use o direcional para andar. Toque em Ir para seguir o objetivo e na barra de vida para abrir os ajustes.":
+    "WASD ou clique para andar · Espaço ataca · Shift esquiva · Q cura · E interage · I mochila · R gira · P ajustes";
+  $("prefStatus").textContent=duo.active?"A expedição em dupla continua durante os ajustes.":"";
+  showMeter();
+  $("prefs").showModal();
+  $("prefs").scrollTop=0;
+}
+function showMeter() {
+  const fps=sample.fps?Math.round(sample.fps)+" FPS":"Medindo…";
+  const size=renderer.domElement.width+"×"+renderer.domElement.height;
+  if (options.meter) $("meterText").textContent=fps+" · "+size;
+  if (renderer.compat) $("perfReadout").textContent="Canvas 2D · "+size+" · "+fps+" · WebGL indisponível";
+  else $("perfReadout").textContent=fps+" · "+size+" · "+sample.calls+" chamadas de desenho · "+
+    renderer.info.memory.textures+" texturas"+(duo.active?" · "+sample.traffic.toFixed(1)+" kB/s":"");
+}
+$("openPrefs").onclick=$("inPrefs").onclick=openPrefs;
+$("leavePrefs").onclick=()=>$("prefs").close();
+$("prefs").onchange=e=>{
+  const k=e.target.id;
+  if (!Object.hasOwn(options,k)) return;
+  options[k]=typeof options[k]==="boolean"?e.target.checked:k==="zoom"?Number(e.target.value):e.target.value;
+  if (k==="video") {qualityScale=1;fastRuns=0;resize();}
+  if (k==="vibration") buzz(25);
+  if (k==="mute" && chime && options.mute) chime.suspend().catch(()=>{});
+  try {localStorage.setItem(prefKey,JSON.stringify(options));}
+  catch {$("prefStatus").textContent="Os ajustes valem apenas nesta sessão.";}
+  syncPrefs();
+  showMeter();
+};
+systemMotion.addEventListener("change",syncPrefs);
+syncPrefs();
 
 ui();
