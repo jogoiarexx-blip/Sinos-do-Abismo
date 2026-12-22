@@ -10,6 +10,7 @@
     ["mar","Mar Suspenso",91,100,"Arquivista","Memória","Correntes abrem o fundo do mar."]
   ].map(([id,name,min,max,boss,resource,description]) =>
     Object.freeze({id,name,min,max,boss,resource,description,playable:id==="varzea"})));
+  const marsh=typeof module!=="undefined" ? require("./varzea.js") : root.Varzea;
   const MAX_LEVEL=100, VERSION=1;
   const requiredXP = n => 100 + 25*n + 5*n*n;
   const thresholds=[0,0];
@@ -22,7 +23,7 @@
   }
   function progression(s) {
     // Award repeatable XP from already persisted victories; no separate reward counter.
-    const xp=legacyXP(s)+100*(count(s.guardians)+count(s.assists))+75*Number(!!s.contract);
+    const xp=legacyXP(s)+(s.caveMask?marsh.xp(s.caveMask):0)+100*(count(s.guardians)+count(s.assists))+75*Number(!!s.contract);
     let level=1;
     while(level<MAX_LEVEL && xp>=thresholds[level+1]) level++;
     const earned=xp-thresholds[level], needed=level===MAX_LEVEL?0:requiredXP(level);
@@ -45,6 +46,7 @@
       if(!int(next[k])) throw Error("Contador inválido: "+k);
     for(const k of ["memory","contract","tempered","rescued","win"])
       if(typeof next[k]!=="boolean") throw Error("Campo inválido: "+k);
+    if(next.caveMask!==undefined && (!int(next.caveMask)||next.caveMask>7)) throw Error("Contratos inválidos.");
     if(next.kills>3 || ![0,1,2,3].includes(next.weapon) || ![0,4,5,6,7].includes(next.armor) ||
         !["","Impacto","Recuperação"].includes(next.rune) || !Array.isArray(next.fallen) ||
         next.fallen.some(n=>![0,1,2,3,4].includes(n)) || new Set(next.fallen).size!==next.fallen.length ||

@@ -23,7 +23,8 @@ jobs:
           node --check src/campaign.js
           node --check src/render-resources.js
           node --check src/vigilia.js
-          node --test tests/cp04f.test.js tests/cp04g.test.js
+          node --check src/varzea.js
+          node --test tests/cp04f.test.js tests/cp04g.test.js tests/cp04h.test.js
           mkdir public
           cp -r index.html game.js src vendor public/
       - uses: actions/configure-pages@v5
