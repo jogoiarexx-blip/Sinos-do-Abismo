@@ -885,6 +885,7 @@ const hero = actor(),
   key = "sinos-abismo.cp01",
   fresh = () => ({
     schemaVersion:SinosCampaign.VERSION,
+    hunt:Hunt.empty(),
     caveMask:0,
     kills: 0,
     guardians: 0,
@@ -1191,6 +1192,7 @@ const gear = [
   ["Cota de junco", "armor", 3],
   ["Couraça do capitão", "armor", 6],
   ["Peitoral da Âncora", "armor", 8],
+  ...Hunt.goods.slice(4).map(([name,,def])=>[name,"armor",def]),
 ];
 function equipment(id) {
   if (id===3 && save.tempered) return ["Lâmina da Eclusa +1","weapon",Math.round(gear[3][2]*1.04)];
@@ -1207,7 +1209,7 @@ const xp = () => SinosCampaign.legacyXP(save);
 const level = () => SinosCampaign.legacyLevel(save);
 const campaignProgress=()=>SinosCampaign.progression(save);
 const coins = () =>
-  Varzea.reward(save.caveMask)+Number(save.contract)*150 +
+  save.hunt.sales + Varzea.reward(save.caveMask)+Number(save.contract)*150 +
   lootCount() * 300 +
   save.duoKills * 25 +
   save.kills * 25 +
@@ -1221,6 +1223,7 @@ const owned = () => [
   ...save.fallen.map((i) => encounters[i][4]).filter((i) => i !== null),
   ...(save.fallen.length === 5 ? [3] : []),
   ...(lootCount() ? [7] : []),
+  ...[8,9,10].filter(id=>save.hunt.stock[id-4]),
 ];
 if (save.win && !localStorageSafeWeapon()) save.weapon = 1;
 function localStorageSafeWeapon() {
@@ -1260,9 +1263,33 @@ function equipVisual() {
   blade.material = mark.visible ? forgedMetal : [steel, mats[fire], emerald, violet][save.weapon];
   blade.scale.z = 0.98 + save.weapon * 0.18;
   plate.visible = save.armor !== 0;
-  plate.material = save.armor === 7 ? violet : save.armor === 5 ? emerald : mats[gold];
+  plate.material = save.armor === 7 ? violet : [5,10].includes(save.armor) ? emerald : save.armor===8?steel:mats[gold];
 }
+function saleButton(id){
+  const value=Hunt.sale(save.hunt).value;
+  $(id).disabled=!value || duo.active;
+  $(id).textContent="Vender materiais e duplicatas · "+value+" moedas";
+}
+function sellLoot(town){
+  const {hunt,value}=Hunt.sale(save.hunt);
+  if(!value || duo.active || !$(town?"town":"bag").open)return;
+  commitProgress({hunt},()=>{
+    ui();
+    if(town)syncTown();else showGear();
+    $(town?"townStatus":"saleNote").textContent="Venda concluída · +"+value+" moedas";
+  });
+}
+$("sellTown").onclick=()=>sellLoot(true);
+$("sellBag").onclick=()=>sellLoot(false);
 function showGear() {
+  const lines=[];
+  Hunt.goods.forEach(([name,price,def],i)=>{
+    const n=save.hunt.stock[i];
+    if(n)lines.push(name+" × "+n+" · "+price+" moedas"+(def?" por cópia extra":" por unidade"));
+  });
+  $("huntList").textContent=(lines.join("\n")||"Derrote inimigos para obter materiais e armaduras.")+
+    "\nA primeira peça de cada armadura fica com você.";
+  saleButton("sellBag");
   $("bagAtlas").disabled=duo.active || fight.active;
   $("loot").textContent = lootCount() ?
     "Bronze × "+lootCount()+" · Molde da Eclusa · Fragmentos × "+save.fragments+
@@ -1295,11 +1322,7 @@ function showGear() {
       value +
       (slot === "armor" ? " DEF" : " ATQ");
     btn.onclick = () => {
-      save[slot] = id;
-      hits = 0;
-      equipVisual();
-      persist();
-      showGear();
+      commitProgress({[slot]:id},()=>{hits=0;equipVisual();showGear();});
     };
     $("items").append(btn);
   }
@@ -1315,13 +1338,72 @@ $("buy").onclick = () => {
 };
 $("openBag").onclick = () => {
   clear();
+  $("saleNote").textContent="";
   showGear();
   $("bag").showModal();
 };
 $("close").onclick = () => $("bag").close();
+// Um único ator por posição. Ocultar mantém os lotes de instâncias entre baixas.
+function registerFoe(m,slot,cleared){
+  m.slot=slot;
+  m.root.userData.pooled=true;
+  m.home=m.p.clone();
+  m.life=m.hp;
+  m.repeat=cleared;
+  mobs.push(m);
+  if(cleared){
+    m.hp=0;
+    m.root.visible=false;
+  }
+}
+let huntCheck=0;
+function respawn(dt){
+  if((huntCheck-=dt)>0)return;
+  huntCheck=1;
+  const now=Date.now();
+  for(const m of mobs){
+    if(m.hp>0 || !m.home || now<save.hunt.until[m.slot] ||
+       hero.p.distanceToSquared(m.home)<36 || (m.side!==undefined && hero.p.x<=15))continue;
+    m.p.copy(m.home);
+    m.hp=m.life;
+    m.wind=m.cd=m.arm.rotation.x=m.body.rotation.x=m.root.rotation.y=0;
+    m.bar.scale.x=1.15;
+    m.bar.position.x=0;
+    m.zone.visible=false;
+    m.root.visible=true;
+  }
+}
+function defeatFoe(m){
+  const {hunt,label}=Hunt.reward(save.hunt,m.slot,m.repeat);
+  const patch={hunt};
+  let msg=label;
+  if(!m.repeat){
+    if(m.side!==undefined){
+      const old=save.caveMask, mask=patch.caveMask=old|(1<<m.side);
+      const gain=Varzea.reward(mask)-Varzea.reward(old);
+      msg+=(gain?" · +"+gain+" moedas · +"+(Varzea.xp(mask)-Varzea.xp(old))+" XP":" · Falta o outro vigia");
+    }else if(m.id!==undefined){
+      patch.fallen=[...save.fallen,m.id];
+      const item=encounters[m.id][4];
+      msg+=" · +60 XP · +40 moedas"+(item===null?"":" · "+gear[item][0])+
+        (patch.fallen.length===5?" · Lâmina da Eclusa":"");
+    }else{
+      patch.kills=save.kills+1;
+      msg+=patch.kills===3?" · Ponte livre! Solte Iara.":" · +25 moedas";
+    }
+  }
+  commitProgress(patch,()=>{
+    m.repeat=true;
+    m.root.visible=false;
+    if(m.side!==undefined){
+      cavePulse.position.copy(m.p);cavePulse.position.y=.1;pulseTime=.42;
+    }
+    say(msg);
+    ui();
+  });
+}
 function spawnMarsh() {
   encounters.forEach(([x, z, name, hp], id) => {
-    if (save.fallen.includes(id)) return;
     const m = actor(true);
     m.id = id;
     m.hp = hp;
@@ -1356,7 +1438,7 @@ function spawnMarsh() {
     else assemble(m.arm,"lance");
     if (id===4) assemble(m.body,"captain");
     warning(m);
-    mobs.push(m);
+    registerFoe(m,3+id,save.fallen.includes(id));
   });
 }
 function ui() {
@@ -1416,11 +1498,12 @@ function start(reset) {
   dashLabel();
   for (let m of mobs) scene.remove(m.root);
   mobs.length = 0; caveLoaded=false;
-  for (let i = save.kills; i < 3; i++) {
+  huntCheck=0;
+  for (let i = 0; i < 3; i++) {
     let m = actor(true);
     m.p.set(12 + i * 3, 0, i - 1);
     warning(m);
-    mobs.push(m);
+    registerFoe(m,i,!!save.hunt.until[i]);
   }
   hero.hp = 100;
   hero.p.set(0, 0, 0);
@@ -1505,6 +1588,7 @@ function ring() {
   if(vendor && !viewTime) return openTown(vendor);
   if (byGate() && !nearWorkshop() && save.rune) {
     clear();
+    if(bossWait())return say(bossWait());
     if (confirm("Risco 1 · Enfrentar o Guardião? Extraia 1 fragmento no altar após vencer. Equipe a Lâmina da Eclusa e leve poções.")) enterChamber();
     return;
   }
@@ -1695,28 +1779,11 @@ function tick(dt, t) {
       if (m.bar)
         m.bar.scale.x = (1.15 * Math.max(0, m.hp)) / (m.side!==undefined?Varzea.foes[m.side].hp:m.id===undefined?60:encounters[m.id][3]);
       m.body.rotation.x = -0.45;
-      if (m.hp <= 0 && m !== guardian) {
-        scene.remove(m.root);
-        if(m.side!==undefined){caveKill(m);return;}
-        if (m.id !== undefined) {
-          save.fallen.push(m.id);
-          const item = encounters[m.id][4];
-          say(
-            encounters[m.id][2] +
-              " · +60 XP · +40 moedas" +
-              (item === null ? "" : " · " + gear[item][0]) +
-              (save.fallen.length === 5 ? " · Lâmina da Eclusa" : ""),
-          );
-        } else {
-          save.kills++;
-          say(save.kills === 3 ? "Ponte livre! Solte Iara." : "+25 moedas");
-        }
-        persist();
-        ui();
-      }
+      if (m.hp <= 0 && m !== guardian) return defeatFoe(m);
     }
   }
   if (fight.active) return chamberTick(dt,t);
+  respawn(dt);
   for (let m of mobs) {
     if (m.hp <= 0) continue;
     let dist = m.p.distanceTo(p);
@@ -1936,6 +2003,10 @@ function pillarAt(x,z) {
 function gateReady() {
   return save.win && save.fallen.length===5 && !duo.active && !fight.active;
 }
+function bossWait(){
+  const seconds=Math.ceil((save.hunt.until[11]-Date.now())/1000);
+  return seconds>0?"Guardião em "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0"):"";
+}
 function byGate() {
   return gateReady() && (hero.p.distanceTo(gate.position)<3 || hero.p.distanceTo(bell.position)<3.5);
 }
@@ -1989,9 +2060,10 @@ function defeatGuardian() {
   if (fight.state==="won" || fight.state==="saving") return;
   setBossState("saving",0);
   const id=lootCount()+1;
-  commitProgress({guardians:save.guardians+1,pending:{id,hp:hero.hp,revive:fight.revive}},()=>{
+  const {hunt,label}=Hunt.reward(save.hunt,11,false);
+  commitProgress({hunt,guardians:save.guardians+1,pending:{id,hp:hero.hp,revive:fight.revive}},()=>{
     atAltar(false);
-    say("Vitória · +300 moedas e +1 bronze salvos. Vá ao altar.");
+    say(label+" · +300 moedas e bronze. Vá ao altar.");
   });
 }
 function atAltar(reposition) {
@@ -2355,12 +2427,13 @@ function rebuildCrowd(roots) {
 }
 function updateCrowd() {
   if (renderer.compat) return;
-  const roots=scene.children.filter(o=>o.userData.fighter && o.visible);
+  const roots=scene.children.filter(o=>o.userData.fighter && (o.visible || o.userData.pooled));
   if (roots.length!==cast.length || roots.some((o,i)=>o!==cast[i].root)) rebuildCrowd(roots);
   if (!groups.length) return;
   for (const batch of groups) batch.count=0;
   for (const item of cast) {
     const root=item.root;
+    if(!root.visible)continue;
     crowdSphere.center.copy(root.position);
     if (!clipping.intersectsSphere(crowdSphere)) continue;
     root.updateMatrixWorld();
@@ -2487,7 +2560,7 @@ let link = null;
 let activity="bridge";
 const lockRun=()=>duo.active && duo.mode==="lock";
 const hasRoad=()=>save.win && save.fallen.length===5 && [0,1,2,3,4].every(i=>save.fallen.includes(i));
-const available=()=>hasRoad() && !!save.rune && !save.pending;
+const available=()=>hasRoad() && !!save.rune && !save.pending && !bossWait();
 const lootCount=()=>save.guardians+save.assists;
 const tripName=mode=>mode==="lock" ? "Eclusa" : "A guarda da ponte";
 function joinTerms() {
@@ -2506,7 +2579,7 @@ function selectTrip(mode) {
     "Derrotem três sentinelas. Cada baixa rende 30 XP e 25 moedas por jogador. O equipamento da campanha fica guardado.";
   $("eligible").textContent=!lock ? "Ponte aberta a todos. Com convite, a atividade é definida pelo anfitrião." :
     save.pending ? "Extraia ou abandone o fragmento pendente em Vigília antes de entrar na Eclusa." :
-    (available()?"Você pode hospedar a Eclusa. ":"Para hospedar, toque o sino, escolha uma runa e limpe a Várzea (5/5). ")+joinTerms();
+    bossWait() || (available()?"Você pode hospedar a Eclusa. ":"Para hospedar, toque o sino, escolha uma runa e limpe a Várzea (5/5). ")+joinTerms();
 }
 $("bridgeTrip").onclick=()=>selectTrip("bridge");
 $("lockTrip").onclick=()=>selectTrip("lock");
@@ -2516,7 +2589,7 @@ function loadout() {
 }
 function validKit(v) {
   return numbers(v,8,100000) && v.every(n=>Number.isInteger(n)&&n>=0) &&
-    v[0]<=3 && [0,4,5,6,7].includes(v[1]) && v[2]>=1 && v[2]<=4 && v[3]<=2 &&
+    v[0]<=3 && [0,4,5,6,7,8,9,10].includes(v[1]) && v[2]>=1 && v[2]<=4 && v[3]<=2 &&
     v[4]<=1 && v[6]<=1 && v[7]<=1 && (!v[4] || v[6]) && (!v[7] || v[6]);
 }
 
@@ -2698,6 +2771,7 @@ $("applyCode").onclick = async () => {
     return;
   }
   if (data.mode==="lock") {
+    if(bossWait())return statusText(bossWait());
     if (save.pending) return statusText("Há um fragmento pendente. Volte ao altar em Vigília antes de entrar na Eclusa.");
     if (!l.host && !confirm("Eclusa em dupla · Guardião com 9.900 PV. Você usará seu equipamento e suas poções. "+joinTerms()+" Entrar?")) return;
     l.peerKit=data.kit;
@@ -3242,6 +3316,7 @@ function raidSave() {
     return;
   }
   if (first) {
+    patch.hunt=Hunt.reward(save.hunt,11,false).hunt;
     if (hasRoad()) patch.guardians=save.guardians+1;
     else patch.assists=save.assists+1;
     patch.receipts=[...save.receipts.slice(-63),duo.ticket];
@@ -3670,11 +3745,11 @@ function buzz(ms) {
 }
 const assistPoint=new T.Vector3();
 function roadGoal() {
-  if (save.kills<3) return mobs.find(m=>m.hp>0)?.p;
+  if (save.kills<3) return mobs.find(m=>m.hp>0&&!m.repeat)?.p;
   if (!save.rescued) return cage.position;
   if (!save.rune || shouldVisitSmith()) return smith.position;
   if (!save.win) return bell.position;
-  if (save.fallen.length<5) return mobs.find(m=>m.hp>0)?.p;
+  if (save.fallen.length<5) return mobs.find(m=>m.hp>0&&!m.repeat)?.p;
   return hero.p.x<10 ? bell.position : gate.position;
 }
 function routeHint() {
@@ -3732,7 +3807,7 @@ function roadPrompt() {
   if (save.kills===3 && !viewTime) {
     if (!save.rescued && hero.p.distanceTo(cage.position)<=2.8) action="Soltar Iara";
     else if (near) action=save.guardians?"Oficina":"Runas";
-    else if (byGate() && save.rune) action="Guardião";
+    else if (byGate() && save.rune) action=bossWait()||"Guardião";
     else if (!save.win && save.rune && hero.p.distanceTo(bell.position)<=3.4) action="Tocar sino";
   }
   const vendor=townVendor();
@@ -3937,6 +4012,7 @@ function openTown(site){
   if(!$("town").open)$("town").showModal();
 }
 function syncTown(){
+  saleButton("sellTown");
   if(!openedTown)return;
   $("townFunds").textContent=coins()+" moedas · "+save.potions+" poções · "+hero.hp+" PV";
   for(const [id,action,site] of [["townOne","one","alquimista"],["townThree","three","alquimista"],["townRest","rest","estalagem"]]){
@@ -4010,7 +4086,6 @@ function buildGrotto(){
 function spawnCave(){
   caveLoaded=true;
   Varzea.foes.forEach((f,i)=>{
-    if(save.caveMask&(1<<i))return;
     const m=actor(true);m.side=i;m.hp=f.hp;m.p.set(f.x,0,f.z);
     m.root.scale.setScalar([1,1.14,1.43][i]);
     const tint=["#64ffe0","#ffba63","#ff7865"][i];
@@ -4022,7 +4097,7 @@ function spawnCave(){
     part(m.arm,tint,0,0,2,i===0?.22:1,.14,.57,gem);
     assemble(m.body,"reefBody"+i);assemble(m.arm,"reefArm"+i);
     warning(m);m.zone.scale.x=m.zone.scale.z=f.r/m.root.scale.x;
-    mobs.push(m);
+    registerFoe(m,8+i,!!(save.caveMask&(1<<i)));
   });
 }
 function caveUpdate(dt){
@@ -4046,14 +4121,4 @@ function caveUpdate(dt){
   pulseTime=Math.max(0,pulseTime-dt);
   cavePulse.visible=unlocked&&pulseTime>0&&!reduced.matches;
   if(cavePulse.visible){cavePulse.scale.setScalar(.4+(.42-pulseTime)*4);cavePulse.material.opacity=pulseTime*2;}
-}
-function caveKill(m){
-  const bit=1<<m.side, old=save.caveMask;
-  if(old&bit)return;
-  const mask=old|bit, goldGain=Varzea.reward(mask)-Varzea.reward(old);
-  commitProgress({caveMask:mask},()=>{
-    cavePulse.position.copy(m.p);cavePulse.position.y=.1;pulseTime=.42;
-    say(Varzea.foes[m.side].name+(goldGain?" · +150 moedas · +"+(Varzea.xp(mask)-Varzea.xp(old))+" XP":" · Falta o outro vigia"));
-    ui();
-  });
 }

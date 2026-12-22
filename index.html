@@ -477,8 +477,9 @@
     .townLabel {position:absolute;left:0;top:0;color:#ffe4a5;background:#111c2ce8;border:1px solid #a88855;padding:4px 7px;border-radius:3px;white-space:nowrap;font:600 11px Arial}
     #townHint {color:#eace91;font:11px Arial;margin-top:5px}
     #townClose {float:right}
-    #townOne,#townThree,#townRest {display:block;width:100%;text-align:left}
-    #townStatus {color:var(--mint)}
+    #sellBag,#sellTown,#townOne,#townThree,#townRest {display:block;width:100%;text-align:left}
+    #huntList {white-space:pre-line}
+    #saleNote,#townStatus {color:var(--mint)}
   </style>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>
@@ -699,6 +700,11 @@
     <p id="archive" hidden></p>
     <div id="power"></div>
     <p id="gearNote" hidden></p>
+    <small>SAQUE DA CAÇADA</small>
+    <p id="huntList"></p>
+    <button id="sellBag"></button>
+    <p id="saleNote" role="status"></p>
+    <small>EQUIPAMENTOS</small>
     <div id="items"></div>
     <button id="buy">Comprar poção · 30 moedas</button>
   </dialog>
@@ -749,6 +755,7 @@
     <button id="townClose">Voltar</button><small>Praça do Bronze</small>
     <h2 id="townTitle"></h2><p id="townDesc"></p>
     <div id="townFunds" class="receipt"></div>
+    <button id="sellTown"></button>
     <button id="townOne">Comprar 1 poção · 30 moedas</button>
     <button id="townThree">Comprar 3 poções · 90 moedas</button>
     <button id="townRest">Descansar · 20 moedas</button>
@@ -767,8 +774,9 @@
   </dialog>
   <script src="vendor/three.min.js"></script>
   <script src="src/varzea.js?v=1"></script>
-  <script src="src/campaign.js?v=2"></script>
+  <script src="src/hunt.js?v=1"></script>
+  <script src="src/campaign.js?v=3"></script>
   <script src="src/render-resources.js?v=1"></script>
   <script src="src/vigilia.js?v=2"></script>
-  <script src="game.js?v=13"></script>
+  <script src="game.js?v=14"></script>
 </html>

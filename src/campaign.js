@@ -11,6 +11,7 @@
   ].map(([id,name,min,max,boss,resource,description]) =>
     Object.freeze({id,name,min,max,boss,resource,description,playable:id==="varzea"})));
   const marsh=typeof module!=="undefined" ? require("./varzea.js") : root.Varzea;
+  const hunt=typeof module!=="undefined"?require("./hunt.js"):root.Hunt;
   const MAX_LEVEL=100, VERSION=1;
   const requiredXP = n => 100 + 25*n + 5*n*n;
   const thresholds=[0,0];
@@ -18,7 +19,7 @@
   const int = n => Number.isSafeInteger(n) && n>=0;
   const count = n => int(n)?n:0;
   function legacyXP(s) {
-    return count(s.duoKills)*30+count(s.kills)*30+Number(!!s.win)*40+
+    return count(s.hunt?.xp)+count(s.duoKills)*30+count(s.kills)*30+Number(!!s.win)*40+
       (Array.isArray(s.fallen)?s.fallen.length:0)*60;
   }
   function progression(s) {
@@ -47,13 +48,17 @@
     for(const k of ["memory","contract","tempered","rescued","win"])
       if(typeof next[k]!=="boolean") throw Error("Campo inválido: "+k);
     if(next.caveMask!==undefined && (!int(next.caveMask)||next.caveMask>7)) throw Error("Contratos inválidos.");
-    if(next.kills>3 || ![0,1,2,3].includes(next.weapon) || ![0,4,5,6,7].includes(next.armor) ||
+    if(next.kills>3 || ![0,1,2,3].includes(next.weapon) || ![0,4,5,6,7,8,9,10].includes(next.armor) ||
         !["","Impacto","Recuperação"].includes(next.rune) || !Array.isArray(next.fallen) ||
         next.fallen.some(n=>![0,1,2,3,4].includes(n)) || new Set(next.fallen).size!==next.fallen.length ||
         !Array.isArray(next.receipts) || next.receipts.length>64 ||
         next.receipts.some(x=>typeof x!=="string" || x.length>256) ||
         new Set(next.receipts).size!==next.receipts.length)
       throw Error("Equipamento, encontros ou recibos inválidos.");
+    if(defaults.hunt){
+      if(!Object.hasOwn(data,"hunt"))next.hunt=hunt.empty();
+      next.hunt=hunt.read(next);
+    }else if(next.armor>=8)throw Error("Armadura sem saque.");
     if(next.pending!==null) {
       const p=next.pending;
       if(!p || !int(p.id) || p.id!==next.guardians+next.assists || p.id<=next.extractedAt ||
