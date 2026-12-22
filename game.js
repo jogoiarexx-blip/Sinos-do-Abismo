@@ -87,6 +87,8 @@ function paintVigil(canvas,c) {
       if (x>23 && !save.win) continue;
       floor(x,w,d,x>23?"#133f49cc":"#0d1b37bb");
     }
+    SinosVigilia.draw2d({box,disc,upright,shape,glow,restore:()=>c.restore(),
+      floor:(x,z,w,d,tint)=>{c.save();c.translate(0,z);floor(x,w,d,tint);c.restore();}});
     if(!particles.hideWindows.value) for(let x=-8;x<=21;x+=3.25) {
       if (x>6 && x<15) continue;
       upright(x,-7);
@@ -565,6 +567,7 @@ for (const [x,w,d] of [[-1.5,16,15],[10.5,8,5],[19,9,15],[37.5,16,15]]) {
   part(world,0x2a3647,x,-0.63,0,w,1.24,d);
   paving(shore,x,0,w,d);
   for(let s of [-1,1]) {
+    if(x===-1.5 && s===1) continue; // ligação com a Praça do Bronze
     part(world,dark,x,-0.22,s*d/2,w,0.31,0.16);
     for(let i=0;i<w;i++) {
       part(world,stone,x-w/2+i+0.5,-0.05,s*(d/2-0.17),0.95,0.23,0.36);
@@ -607,6 +610,13 @@ function house(x, z, h) {
   part(g, dark, 0, h + 2.27, 0, 0.34, 0.3, 4.5);
   part(g, 0x343f42, 0, h + 0.6, 0, 2, 2, 1.7, cone);
   part(g, stone, 1, h + 1.8, -0.6, 0.52, 2, 0.52);
+  for(const s of [-1,1]) {
+    part(g,0x50392d,s*1.71,h*.5,1.79,.17,h,.12);
+    part(g,0x50392d,s*.88,h-.42,1.8,1.84,.15,.12).rotation.z=s*.38;
+    for(let y=1;y<h-.2;y+=1.7)part(g,edge,s*1.21,y,1.83,.19,.13,.15);
+  }
+  for(const y of [.48,h-.24])part(g,0x50392d,0,y,1.81,3.65,.14,.13);
+  part(g,edge,0,h+.2,1.79,3.9,.14,.15);
 }
 for (let x of cottages)
   house(x, -7.6, 3 + rand() * 3);
@@ -751,7 +761,8 @@ for(let x=7;x<=14;x++) for(const s of [-1,1]) {
 }
 // Instâncias separadas por trecho da estrada. A cor de cada bloco fica no
 // atributo instanceColor, sem outro material nem textura por variação.
-const buildings=[], statics=group();
+SinosVigilia.build({world,shore,group,part,paving,glow,round,cone,gem,cube});
+const buildings=[], southBuildings=[], statics=group();
 function buildStreet() {
   const lit = new T.MeshLambertMaterial(), flat = new T.MeshBasicMaterial();
   const batches = new Map();
@@ -762,8 +773,10 @@ function buildStreet() {
     const surface = material.isMeshLambertMaterial ? lit :
       material.isMeshBasicMaterial ? flat : material;
     const x=matrixWorld.elements[12],y=matrixWorld.elements[13],z=matrixWorld.elements[14];
-    const facade=z < -5.58 && y>0.72 && x<28;
-    const sector = Math.floor((x+9.5)/16);
+    const facade=z < -5.58 && y>0.72 && x<28 ? "north" :
+      z>14.65 && y>.72 && x<7 && x>-9 ? "south" : "";
+    const sector = z>7.4 && x<7 && x>-10 ? "mercado:"+Math.floor((z-7.4)/8) :
+      Math.floor((x+9.5)/16);
     const key=[geometry.id,surface.id,sector,facade].join(":");
     if (!batches.has(key)) batches.set(key,{geometry,surface,facade,sector,items:[]});
     batches.get(key).items.push(mesh);
@@ -775,7 +788,8 @@ function buildStreet() {
       if (surface!==item.material) mesh.setColorAt(i,item.material.color);
     });
     mesh.computeBoundingBox();
-    if (facade) buildings.push(mesh);
+    if (facade==="north") buildings.push(mesh);
+    if (facade==="south") southBuildings.push(mesh);
     statics.add(mesh);
     sectors.add(sector,mesh);
   }
@@ -795,6 +809,8 @@ function cullStreet(orbit) {
   if (particles.hideWindows.value) {
     for(const mesh of buildings) mesh.visible=false;
   }
+  if(running && Math.cos(orbit)>.3 && hero.p.z>9.5)
+    for(const mesh of southBuildings) mesh.visible=false;
 }
 // Silhuetas distintas para o Ferrante e os afogados.
 const cuirass=new T.CylinderGeometry(.49,.34,.75,8);
@@ -1473,6 +1489,8 @@ function ring() {
   if (lockRun()) return lockUse();
   if (duo.active) return;
   if (fight.active) return chamberAction();
+  const vendor=townVendor();
+  if(vendor && !viewTime) return openTown(vendor);
   if (byGate() && !nearWorkshop() && save.rune) {
     clear();
     if (confirm("Risco 1 · Enfrentar o Guardião? Extraia 1 fragmento no altar após vencer. Equipe a Lâmina da Eclusa e leve poções.")) enterChamber();
@@ -1588,6 +1606,8 @@ renderer.domElement.onpointerdown = (e) => {
 function valid(x, z, actor) {
   if (fight.active && (fight.state==="gallery" || (lockRun() && actor.zone==="gallery"))) return Math.abs(x-galleryX)<9.35 && Math.abs(z)<2.58;
   if (fight.active) return Math.hypot(x-centerX,z)<7.5 && !pillarAt(x,z);
+  if (!duo.active && actor===hero && SinosVigilia.inside(x,z))
+    return SinosVigilia.walkable(x,z) && !torches.some(a=>Math.abs(x-a)<.78&&Math.abs(z-4)<.78);
   return (
     x > -8.5 &&
     x < (save.win ? 45.2 : 22.5) &&
@@ -2412,6 +2432,7 @@ function frame(ms) {
     .add(center);
   cam.lookAt(center);
   cullStreet(orbit);
+  townLabels();
   seaMaterial.uniforms.time.value=reduced.matches ? 0 : t;
   particles.px.value=renderer.domElement.height/(2*h);
   particles.arena.value=Number(fight.active);
@@ -3665,6 +3686,11 @@ function followRoad() {
     target=guide=null;
     return;
   }
+  if(p.z>5.15){
+    const x=p.z>10.8 && p.x<-.2 ? -3.35 : Math.max(-7.8,Math.min(5.2,p.x));
+    target=assistPoint.set(x,0,4.65);
+    return;
+  }
   // Entremos na ponte pelo centro e evitemos o sino e as tochas.
   const sign=Math.sign(guide.x-p.x);
   if (Math.abs(guide.x-p.x)>3) {
@@ -3683,6 +3709,8 @@ function roadPrompt() {
     else if (byGate() && save.rune) action="Guardião";
     else if (!save.win && save.rune && hero.p.distanceTo(bell.position)<=3.4) action="Tocar sino";
   }
+  const vendor=townVendor();
+  if(!action && vendor && !viewTime) action=vendor.label;
   if ($("use").hidden===!!action) $("use").hidden=!action;
   if (action && $("action").textContent!==action) $("action").textContent=action;
 }
@@ -3847,3 +3875,60 @@ $("atlasFile").onchange=async e=>{
 // can reuse the same cache; the Canvas fallback never attempts GPU compilation.
 if(!renderer.compat && typeof renderer.compile==="function" && typeof requestIdleCallback==="function")
   requestIdleCallback(()=>{if(!running && !document.hidden) {try{renderer.compile(scene,cam);}catch(e){console.warn("Pré-compilação indisponível",e);}}},{timeout:1500});
+
+
+// CP04G — local town interactions, using the existing atomic save transaction.
+const townLabelPoint=new T.Vector3();
+const townLabelsData=SinosVigilia.sites.map(site=>{
+  const el=document.createElement("span");el.className="townLabel";
+  el.textContent=site.label;el.hidden=true;$("townLabels").append(el);
+  return {site,el};
+});
+function townVendor() {
+  return running && !duo.active && !fight.active && !viewTime ?
+    SinosVigilia.nearest(hero.p.x,hero.p.z):null;
+}
+function townLabels(){
+  const show=running&&!fight.active&&!duo.active&&!viewTime;
+  const near=show && hero.p.x<6.1 && hero.p.x>-8.5 && hero.p.z<7.4 && hero.p.z>-5.2;
+  $("townHint").hidden=!near;
+  for(const {site,el} of townLabelsData){
+    if(!show || Math.hypot(hero.p.x-site.x,hero.p.z-site.z)>11){el.hidden=true;continue;}
+    townLabelPoint.set(site.x,2.65,site.z).project(cam);
+    const {x,y,z}=townLabelPoint;
+    el.hidden=Math.abs(x)>.94||Math.abs(y)>.84||Math.abs(z)>1;
+    if(!el.hidden) el.style.transform="translate("+((x+1)*innerWidth/2)+"px,"+((1-y)*innerHeight/2)+"px) translate(-50%,-100%)";
+  }
+}
+let openedTown=null;
+function openTown(site){
+  if(!site || site!==townVendor())return;
+  clear();openedTown=site;
+  $("townTitle").textContent=site.name;
+  $("townDesc").textContent=site.description;
+  $("townStatus").textContent="";
+  syncTown();
+  if(!$("town").open)$("town").showModal();
+}
+function syncTown(){
+  if(!openedTown)return;
+  $("townFunds").textContent=coins()+" moedas · "+save.potions+" poções · "+hero.hp+" PV";
+  for(const [id,action,site] of [["townOne","one","alquimista"],["townThree","three","alquimista"],["townRest","rest","estalagem"]]){
+    const b=$(id);b.hidden=openedTown.id!==site;
+    b.disabled=!SinosVigilia.purchase(openedTown.id,action,coins(),save.potions,hero.hp);
+  }
+}
+function townPurchase(action){
+  if(!$("town").open || !openedTown || openedTown!==townVendor())return;
+  const offer=SinosVigilia.purchase(openedTown.id,action,coins(),save.potions,hero.hp);
+  if(!offer)return;
+  commitProgress({spent:save.spent+offer.cost,potions:offer.potions},()=>{
+    hero.hp=offer.hp;ui();syncTown();
+    $("townStatus").textContent=action==="rest"?"Descanso concluído. Vida restaurada.":"Compra salva.";
+  });
+}
+$("townOne").onclick=()=>townPurchase("one");
+$("townThree").onclick=()=>townPurchase("three");
+$("townRest").onclick=()=>townPurchase("rest");
+$("townClose").onclick=()=>$("town").close();
+$("town").onclose=()=>{openedTown=null;};

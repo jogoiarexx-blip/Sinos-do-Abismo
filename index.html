@@ -473,6 +473,12 @@
     .atlasRegion p {margin:6px 0;font-size:13px}
     #bagAtlas {width:100%}
     #atlasStatus {min-height:1em;color:#ffe0a2}
+    #townLabels {position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}
+    .townLabel {position:absolute;left:0;top:0;color:#ffe4a5;background:#111c2ce8;border:1px solid #a88855;padding:4px 7px;border-radius:3px;white-space:nowrap;font:600 11px Arial}
+    #townHint {color:#eace91;font:11px Arial;margin-top:5px}
+    #townClose {float:right}
+    #townOne,#townThree,#townRest {display:block;width:100%;text-align:left}
+    #townStatus {color:var(--mint)}
   </style>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>
@@ -565,12 +571,14 @@
       </div>
     </article>
     <div id="meterText" hidden></div>
+    <div id="townLabels" aria-hidden="true"></div>
     <article id="quest">
       <svg aria-hidden="true"><use href="#bellIcon"/></svg>
       <div>
         <small id="chapter"></small>
         <div id="goal"></div>
         <div id="rune"></div>
+        <div id="townHint" hidden>Praça do Bronze · ao sul</div>
         <div id="pending" hidden></div>
         <button id="route" hidden title="Seguir objetivo. Mova-se para cancelar.">
           <svg aria-hidden="true" id="compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor"/><path fill="currentColor" d="M12 2 18 18 12 15 6 18Z"/></svg>
@@ -736,6 +744,15 @@
       rede ou volte ao solo.
     </p>
   </dialog>
+  <dialog id="town" aria-labelledby="townTitle">
+    <button id="townClose">Voltar</button><small>Praça do Bronze</small>
+    <h2 id="townTitle"></h2><p id="townDesc"></p>
+    <div id="townFunds" class="receipt"></div>
+    <button id="townOne">Comprar 1 poção · 30 moedas</button>
+    <button id="townThree">Comprar 3 poções · 90 moedas</button>
+    <button id="townRest">Descansar · 20 moedas</button>
+    <p id="townStatus" role="status"></p>
+  </dialog>
   <dialog id="atlas" aria-labelledby="atlasTitle">
     <button id="closeAtlas">Voltar</button><small>Campanha · CP04F</small>
     <h2 id="atlasTitle">Atlas dos seis sinos</h2>
@@ -750,5 +767,6 @@
   <script src="vendor/three.min.js"></script>
   <script src="src/campaign.js?v=1"></script>
   <script src="src/render-resources.js?v=1"></script>
-  <script src="game.js?v=10"></script>
+  <script src="src/vigilia.js?v=2"></script>
+  <script src="game.js?v=12"></script>
 </html>
