@@ -1,0 +1,75 @@
+/* CP04F — independent rules shared by the current client and future regions. */
+(function(root) {
+  "use strict";
+  const regions = Object.freeze([
+    ["varzea","Várzea das Correntes",1,15,"Guardião da Eclusa","Bronze","As pontes emergem quando a maré baixa."],
+    ["pomar","Pomar de Ossos",16,30,"Viúva do Enxerto","Fibra","Raízes se transformam em passarelas."],
+    ["salinas","Salinas do Espelho",31,50,"Gêmeos de Cal","Cristal","Reflexos revelam o alvo verdadeiro."],
+    ["fornos","Fornos Peregrinos",51,70,"Trem de Carne","Núcleo","Os trilhos mudam de direção."],
+    ["catedral","Catedral Invertida",71,90,"Prior sem Rosto","Pena","Os sinos abaixam pontes suspensas."],
+    ["mar","Mar Suspenso",91,100,"Arquivista","Memória","Correntes abrem o fundo do mar."]
+  ].map(([id,name,min,max,boss,resource,description]) =>
+    Object.freeze({id,name,min,max,boss,resource,description,playable:id==="varzea"})));
+  const MAX_LEVEL=100, VERSION=1;
+  const requiredXP = n => 100 + 25*n + 5*n*n;
+  const thresholds=[0,0];
+  for(let n=1;n<MAX_LEVEL;n++) thresholds[n+1]=thresholds[n]+requiredXP(n);
+  const int = n => Number.isSafeInteger(n) && n>=0;
+  const count = n => int(n)?n:0;
+  function legacyXP(s) {
+    return count(s.duoKills)*30+count(s.kills)*30+Number(!!s.win)*40+
+      (Array.isArray(s.fallen)?s.fallen.length:0)*60;
+  }
+  function progression(s) {
+    // Award repeatable XP from already persisted victories; no separate reward counter.
+    const xp=legacyXP(s)+100*(count(s.guardians)+count(s.assists))+75*Number(!!s.contract);
+    let level=1;
+    while(level<MAX_LEVEL && xp>=thresholds[level+1]) level++;
+    const earned=xp-thresholds[level], needed=level===MAX_LEVEL?0:requiredXP(level);
+    return {xp,level,earned,needed,percent:needed?Math.min(100,100*earned/needed):100,
+      talentPoints:(level-1)*3};
+  }
+  function legacyLevel(s) {
+    const xp=legacyXP(s);
+    return 1+Number(xp>=130)+Number(xp>=250)+Number(xp>=430);
+  }
+  function decode(raw, defaults) {
+    const data=JSON.parse(raw);
+    if(!data || typeof data!=="object" || Array.isArray(data) ||
+        (data.schemaVersion!==undefined && data.schemaVersion!==VERSION))
+      throw Error("Versão de gravação incompatível.");
+    // Migrate by adding defaults; never mutate the source or re-award loot.
+    const next={...defaults};
+    for(const k of Object.keys(defaults)) if(Object.hasOwn(data,k)) next[k]=data[k];
+    for(const k of ["kills","guardians","assists","extractedAt","fragments","potions","spent","duoKills"])
+      if(!int(next[k])) throw Error("Contador inválido: "+k);
+    for(const k of ["memory","contract","tempered","rescued","win"])
+      if(typeof next[k]!=="boolean") throw Error("Campo inválido: "+k);
+    if(next.kills>3 || ![0,1,2,3].includes(next.weapon) || ![0,4,5,6,7].includes(next.armor) ||
+        !["","Impacto","Recuperação"].includes(next.rune) || !Array.isArray(next.fallen) ||
+        next.fallen.some(n=>![0,1,2,3,4].includes(n)) || new Set(next.fallen).size!==next.fallen.length ||
+        !Array.isArray(next.receipts) || next.receipts.length>64 ||
+        next.receipts.some(x=>typeof x!=="string" || x.length>256) ||
+        new Set(next.receipts).size!==next.receipts.length)
+      throw Error("Equipamento, encontros ou recibos inválidos.");
+    if(next.pending!==null) {
+      const p=next.pending;
+      if(!p || !int(p.id) || p.id!==next.guardians+next.assists || p.id<=next.extractedAt ||
+          !Number.isFinite(p.hp) || p.hp<=0 || p.hp>100 || typeof p.revive!=="boolean" ||
+          (p.helper!==undefined && typeof p.helper!=="boolean"))
+        throw Error("Extração pendente inválida.");
+      next.pending={id:p.id,hp:p.hp,revive:p.revive,...(p.helper!==undefined?{helper:p.helper}:{})};
+    }
+    if(next.win) next.rescued=true;
+    if(next.win && data.weapon===undefined) next.weapon=1;
+    next.schemaVersion=VERSION;
+    return next;
+  }
+  function regionStatus(s,region) {
+    if(!region.playable) return "Em desenvolvimento";
+    return s.guardians && s.contract && s.tempered ? "Capítulo concluído" : "Disponível";
+  }
+  const api=Object.freeze({regions,MAX_LEVEL,VERSION,requiredXP,legacyXP,legacyLevel,progression,decode,regionStatus});
+  if(typeof module!=="undefined" && module.exports) module.exports=api;
+  else root.SinosCampaign=api;
+})(globalThis);

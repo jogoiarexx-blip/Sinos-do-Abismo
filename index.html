@@ -461,6 +461,18 @@
       #msg,#use:not([hidden])~#msg,.inArena #msg,.inArena #use:not([hidden])~#msg {top:9px;bottom:auto;max-width:32vw;font-size:11px}
       .inArena #msg,.inArena #use:not([hidden])~#msg {top:50px}
     }
+    #menuAtlas {position:absolute;top:var(--gap);left:var(--gap);padding:8px 15px}
+    #atlas {width:min(640px,94vw)}
+    #closeAtlas {float:right}
+    #atlasRegions {display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+    #atlasRegions .atlasRegion {position:static;display:block;padding:12px;background:#0b1728;border:1px solid #5d6674;box-shadow:none}
+    #atlasRegions .atlasRegion[data-playable=true] {border-color:#c19b60}
+    .atlasRegion strong,.atlasRegion small {display:block}
+    .atlasRegion strong {color:#ffe6af}
+    .atlasRegion small {font-size:11px;color:#a8c6ce;margin-top:4px}
+    .atlasRegion p {margin:6px 0;font-size:13px}
+    #bagAtlas {width:100%}
+    #atlasStatus {min-height:1em;color:#ffe0a2}
   </style>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>
@@ -524,6 +536,7 @@
     </defs>
   </svg>
   <section id="menu">
+    <button id="menuAtlas">Atlas</button>
     <button id="openPrefs"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 5h8m4 0h8M2 12h3m4 0h13M2 19h12m4 0h4"/><circle cx="12" cy="5" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="16" cy="19" r="2"/></svg>Ajustes</button>
     <div id="cover">
       <small class="chapterline">Capítulo I &nbsp;·&nbsp; Vigília</small>
@@ -672,6 +685,7 @@
   <dialog id="bag">
     <button id="close">Voltar</button><small>FERRANTE</small>
     <h2>Mochila</h2>
+    <button id="bagAtlas">Atlas e progresso</button>
     <div id="loot"></div>
     <p id="archive" hidden></p>
     <div id="power"></div>
@@ -722,6 +736,19 @@
       rede ou volte ao solo.
     </p>
   </dialog>
+  <dialog id="atlas" aria-labelledby="atlasTitle">
+    <button id="closeAtlas">Voltar</button><small>Campanha · CP04F</small>
+    <h2 id="atlasTitle">Atlas dos seis sinos</h2>
+    <p id="atlasProgress"></p><p id="atlasPoints"></p>
+    <div id="atlasRegions"></div>
+    <p>O atlas registra as regiões do GDD. Apenas a Várzea está jogável nesta versão.</p>
+    <button id="atlasExport">Exportar personagem</button>
+    <button id="atlasImport">Restaurar backup no menu</button>
+    <input type="file" id="atlasFile" accept=".json,application/json" hidden>
+    <p id="atlasStatus" role="status"></p>
+  </dialog>
   <script src="vendor/three.min.js"></script>
-  <script src="game.js?v=9"></script>
+  <script src="src/campaign.js?v=1"></script>
+  <script src="src/render-resources.js?v=1"></script>
+  <script src="game.js?v=10"></script>
 </html>
