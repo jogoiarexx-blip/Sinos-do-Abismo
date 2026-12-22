@@ -151,6 +151,17 @@ function paintVigil(canvas,c) {
       }
       c.restore();
     }
+    if(grotto?.visible){
+      for(const [x,z,w,d] of Varzea.paths){
+        c.save();c.translate(0,z);floor(x,w,d,"#113846aa");c.restore();
+      }
+      for(const x of [32.5,42.5])for(let i=0;i<5;i++){
+        jewel(x,5.6+i*1.65,x<35?foam:brass);
+        for(const s of [-1,1])disc(x+s*2.33,8+i*1.25,.31,night,brass);
+      }
+      disc(37.5,18,3.4,"#13504c55",brass,.08);
+      for(const x of [30,45])for(let j=0;j<10;j++)jewel(x,14+j*.9,foam);
+    }
     if (gate.visible) jewel(44,0,foam);
   }
   function arena() {
@@ -201,7 +212,7 @@ function paintVigil(canvas,c) {
   function knight(a,who) {
     const {x,z}=a.p,boss=who==="boss",foe=who==="foe",hostile=foe||boss;
     const cape=hostile?"#0f535c":who==="ally"?"#256599":"#b72f33",trim=hostile?foam:brass;
-    if(foe && a.wind>0) disc(x,z,1.65,"#ff422477","#ffa066");
+    if(foe && a.wind>0) disc(x,z,Varzea.foes[a.side]?.r??1.65,"#ff422477","#ffa066");
     disc(x,z,boss?1.46:.69,"#06121e99",hostile?null:trim);
     upright(x,z,boss?1.72:foe?.92:1);
     if(duo.active && a.fallen) c.rotate(-1.25);
@@ -248,7 +259,7 @@ function paintVigil(canvas,c) {
     else if(chamber.visible) arena();
     else {
       road();
-      for(const a of duo.active?duo.foes:mobs) if(a.hp>0) knight(a,"foe");
+      for(const a of duo.active?duo.foes:mobs) if(a.hp>0 && a.root.visible) knight(a,"foe");
     }
     if(duo.active && duo.friend?.root.visible) knight(duo.friend,"ally");
     if(hero.root.visible) knight(hero,"hero");
@@ -874,6 +885,7 @@ const hero = actor(),
   key = "sinos-abismo.cp01",
   fresh = () => ({
     schemaVersion:SinosCampaign.VERSION,
+    caveMask:0,
     kills: 0,
     guardians: 0,
     assists: 0,
@@ -1195,7 +1207,7 @@ const xp = () => SinosCampaign.legacyXP(save);
 const level = () => SinosCampaign.legacyLevel(save);
 const campaignProgress=()=>SinosCampaign.progression(save);
 const coins = () =>
-  Number(save.contract)*150 +
+  Varzea.reward(save.caveMask)+Number(save.contract)*150 +
   lootCount() * 300 +
   save.duoKills * 25 +
   save.kills * 25 +
@@ -1403,7 +1415,7 @@ function start(reset) {
   trail.visible = false;
   dashLabel();
   for (let m of mobs) scene.remove(m.root);
-  mobs.length = 0;
+  mobs.length = 0; caveLoaded=false;
   for (let i = save.kills; i < 3; i++) {
     let m = actor(true);
     m.p.set(12 + i * 3, 0, i - 1);
@@ -1606,6 +1618,7 @@ renderer.domElement.onpointerdown = (e) => {
 function valid(x, z, actor) {
   if (fight.active && (fight.state==="gallery" || (lockRun() && actor.zone==="gallery"))) return Math.abs(x-galleryX)<9.35 && Math.abs(z)<2.58;
   if (fight.active) return Math.hypot(x-centerX,z)<7.5 && !pillarAt(x,z);
+  if(gateReady() && x>29 && z>5.15) return Varzea.valid(x,z);
   if (!duo.active && actor===hero && SinosVigilia.inside(x,z))
     return SinosVigilia.walkable(x,z) && !torches.some(a=>Math.abs(x-a)<.78&&Math.abs(z-4)<.78);
   return (
@@ -1680,10 +1693,11 @@ function tick(dt, t) {
       runeHit(m);
       showDamage(m,previousHealth-m.hp);
       if (m.bar)
-        m.bar.scale.x = (1.15 * Math.max(0, m.hp)) / (m.id===undefined?60:encounters[m.id][3]);
+        m.bar.scale.x = (1.15 * Math.max(0, m.hp)) / (m.side!==undefined?Varzea.foes[m.side].hp:m.id===undefined?60:encounters[m.id][3]);
       m.body.rotation.x = -0.45;
       if (m.hp <= 0 && m !== guardian) {
         scene.remove(m.root);
+        if(m.side!==undefined){caveKill(m);return;}
         if (m.id !== undefined) {
           save.fallen.push(m.id);
           const item = encounters[m.id][4];
@@ -1708,9 +1722,14 @@ function tick(dt, t) {
     let dist = m.p.distanceTo(p);
     m.cd -= dt;
     m.body.rotation.x *= 0.91;
-    if (!m.wind && dist < (m.id === undefined ? 6 : 3.7) && dist > 1.15 && p.x > 5)
+    const side=Varzea.foes[m.side];
+    if(side){
+      if(p.z<5 || dist>7){m.zone.visible=false;m.wind=0;continue;}
+      if(!m.wind && dist>side.r-.5)move(m,p.x-m.p.x,p.z-m.p.z,dt*(m.side===2?1.65:2.4),t);
+      if(!m.wind&&dist<side.r-.35&&m.cd<=0)m.wind=side.wind;
+    } else if (!m.wind && dist < (m.id === undefined ? 6 : 3.7) && dist > 1.15 && p.x > 5)
       move(m, p.x - m.p.x, p.z - m.p.z, dt * (m.id < 2 ? 3 : 1.85), t);
-    if (!m.wind && dist < 1.5 && m.cd <= 0) m.wind = 0.72;
+    if (!side && !m.wind && dist < 1.5 && m.cd <= 0) m.wind = 0.72;
     const strike = m.wind > 0 && m.wind <= dt;
     m.wind = Math.max(0, m.wind - dt);
     m.zone.visible = m.wind > 0;
@@ -1718,9 +1737,9 @@ function tick(dt, t) {
     if (strike) {
       m.cd = 0.75;
       m.arm.rotation.x = -1;
-      if (trail.visible || dist >= 1.65) continue;
+      if (trail.visible || dist >= (side?.r??1.65)) continue;
       hero.hp -=
-        (m.id === 4 ? 20 : m.id >= 2 ? 13 : 8) - gear[save.armor || 4][2];
+        (side?.damage??(m.id === 4 ? 20 : m.id >= 2 ? 13 : 8)) - gear[save.armor || 4][2];
 
       if (hero.hp <= 0) {
         hero.hp = 100;
@@ -1734,6 +1753,7 @@ function tick(dt, t) {
   }
   const dest=roadGoal() || bell.position;
   arrow.visible = save.fallen.length < 5 || !save.rune || (gateReady() && (!save.guardians || shouldVisitSmith()));
+  if(caveActive)arrow.visible=false;
   arrow.position.copy(dest);
   arrow.position.y =
     (dest===bell.position ? 5.3 : 3.6) + Math.sin(t * 3) * 0.13;
@@ -2432,6 +2452,7 @@ function frame(ms) {
     .add(center);
   cam.lookAt(center);
   cullStreet(orbit);
+  caveUpdate(dt);
   townLabels();
   seaMaterial.uniforms.time.value=reduced.matches ? 0 : t;
   particles.px.value=renderer.domElement.height/(2*h);
@@ -3686,6 +3707,11 @@ function followRoad() {
     target=guide=null;
     return;
   }
+  if(p.z>5.15 && p.x>29){
+    const lane=p.x<37.5?32.5:42.5;
+    target=assistPoint.set(lane,0,p.z>13.85&&Math.abs(p.x-lane)>1.8?15:3.8);
+    return;
+  }
   if(p.z>5.15){
     const x=p.z>10.8 && p.x<-.2 ? -3.35 : Math.max(-7.8,Math.min(5.2,p.x));
     target=assistPoint.set(x,0,4.65);
@@ -3932,3 +3958,102 @@ $("townThree").onclick=()=>townPurchase("three");
 $("townRest").onclick=()=>townPurchase("rest");
 $("townClose").onclick=()=>$("town").close();
 $("town").onclose=()=>{openedTown=null;};
+
+// CP04H — dois contratos automáticos, isolados da contagem da estrada.
+let grotto=null, caveDetail=null, caveActive=false, caveLoaded=false;
+const cavePulse=new T.Mesh(warningRing,new T.MeshBasicMaterial({color:0x71ffdf,transparent:true,depthWrite:false}));
+scene.add(cavePulse);cavePulse.visible=false;
+let pulseTime=0;
+function buildGrotto(){
+  grotto=group(); caveDetail=group(0,0,0,grotto);
+  const rock=group(0,0,0,grotto);
+  for(const [x,z,w,d] of Varzea.paths){
+    paving(grotto,x,z,w,d);
+    part(rock,0x203849,x,-.55,z,w,1.05,d);
+  }
+  for(const x of [32.5,42.5]){
+    for(const s of [-1,1])for(let i=0;i<5;i++){
+      const a=x+s*2.34,z=8+i*1.3;
+      part(rock,0x435667,a,.2,z,.4,.53,1.24);
+      if(i%2===0){
+        const h=x<35?1.1+i*.47:1.2;
+        pillar(rock,a,z,h);
+        part(rock,x<35?"#8dffe4":fire,a,h+.2,z,.26,.48,.26,gem);
+      }
+      for(let j=0;j<4;j++)part(caveDetail,0x467c72,a+s*.16,.36,z+j*.16,.07,.7+j*.09,.08,cone).rotation.z=.12*j*s;
+    }
+    for(let j=0;j<8;j++)part(rock,x<35?"#81ffe2":fire,x,.023,5.3+j*.87,.12,.025,.28).rotation.y=.68;
+  }
+  // Open cutaway walls leave the floor and attack indicators visible from above.
+  for(let i=0;i<21;i++){
+    const x=30+i*.75,h=1.6+Math.sin(i*2.3)*.75;
+    part(rock,0x324354,x,h/2,22.5,.85,h,.95,round);
+    part(caveDetail,0x45576a,x,h+.22,22.5,.82,.95,.79,cone);
+  }
+  for(const s of [-1,1])for(let j=0;j<10;j++){
+    const x=37.5+s*7.7,z=14+j*.88,h=1.3+.55*Math.sin(j*4);
+    part(rock,0x223446,x,h/2,z,.7,h,.75,round);
+    for(let i=0;i<3;i++)part(caveDetail,i===1?"#5eebcd":0x279d98,x-s*.36,.38+i*.16,z+i*.14,.18,.95+.27*i,.18,gem).rotation.z=s*(.35-i*.19);
+  }
+  for(let j=0;j<13;j++){
+    const a=j*Math.PI/12;
+    const rib=part(rock,j%2?0x576878:0x42586b,37.5+2.85*Math.cos(a),.64+2.85*Math.sin(a),21.55,.85,.74,.94);
+    rib.rotation.z=a;
+    part(caveDetail,"#82ffdb",rib.position.x,rib.position.y,21.04,.11,.23,.1,gem).rotation.z=a;
+  }
+  for(let i=0;i<32;i++){
+    const a=i*Math.PI/16;
+    part(rock,i%4?gold:"#8affdc",37.5+3.4*Math.sin(a),.03,18+3.4*Math.cos(a),.09,.035,.36).rotation.y=a;
+  }
+  assemble(rock,"grotto");assemble(caveDetail,"grottoDetails");
+}
+function spawnCave(){
+  caveLoaded=true;
+  Varzea.foes.forEach((f,i)=>{
+    if(save.caveMask&(1<<i))return;
+    const m=actor(true);m.side=i;m.hp=f.hp;m.p.set(f.x,0,f.z);
+    m.root.scale.setScalar([1,1.14,1.43][i]);
+    const tint=["#64ffe0","#ffba63","#ff7865"][i];
+    for(const s of [-1,1]){
+      part(m.body,tint,s*.48,1.39,0,.17,.59,.18,gem).rotation.z=-s*.62;
+      if(i===2)part(m.body,gold,s*.33,2.03,0,.15,.84,.18,cone).rotation.z=-s*.5;
+    }
+    part(m.arm,gold,0,0,1.2,.12,.12,2);
+    part(m.arm,tint,0,0,2,i===0?.22:1,.14,.57,gem);
+    assemble(m.body,"reefBody"+i);assemble(m.arm,"reefArm"+i);
+    warning(m);m.zone.scale.x=m.zone.scale.z=f.r/m.root.scale.x;
+    mobs.push(m);
+  });
+}
+function caveUpdate(dt){
+  const p=hero.p, unlocked=running&&gateReady()&&p.x>15;
+  if(unlocked&&!grotto)buildGrotto();
+  if(grotto){
+    grotto.visible=unlocked;
+    caveDetail.visible=unlocked && p.z>3 && options.video!=="low" && qualityScale>=.8;
+  }
+  if(unlocked&&!caveLoaded)spawnCave();
+  if(caveLoaded)for(const m of mobs)if(m.side!==undefined)m.root.visible=unlocked && m.hp>0;
+  caveActive=unlocked&&p.z>5&&p.x>29;
+  const hint=$("caveHint");
+  hint.hidden=!unlocked || p.x<28;
+  if(!hint.hidden){
+    const mask=save.caveMask;
+    const label=caveActive?(p.z>13.5?"Gruta da Maré":"Ruínas do Canal"):"Sul · Ruínas e gruta";
+    const msg=label+" · Vigias "+((mask&1)+((mask>>1)&1))+"/2 · Carrasco "+(mask&4?"✓":"0/1");
+    if(hint.textContent!==msg)hint.textContent=msg;
+  }
+  pulseTime=Math.max(0,pulseTime-dt);
+  cavePulse.visible=unlocked&&pulseTime>0&&!reduced.matches;
+  if(cavePulse.visible){cavePulse.scale.setScalar(.4+(.42-pulseTime)*4);cavePulse.material.opacity=pulseTime*2;}
+}
+function caveKill(m){
+  const bit=1<<m.side, old=save.caveMask;
+  if(old&bit)return;
+  const mask=old|bit, goldGain=Varzea.reward(mask)-Varzea.reward(old);
+  commitProgress({caveMask:mask},()=>{
+    cavePulse.position.copy(m.p);cavePulse.position.y=.1;pulseTime=.42;
+    say(Varzea.foes[m.side].name+(goldGain?" · +150 moedas · +"+(Varzea.xp(mask)-Varzea.xp(old))+" XP":" · Falta o outro vigia"));
+    ui();
+  });
+}

@@ -579,6 +579,7 @@
         <div id="goal"></div>
         <div id="rune"></div>
         <div id="townHint" hidden>Praça do Bronze · ao sul</div>
+        <div id="caveHint" hidden style="font:12px/1.35 Arial;color:#94f7dd;margin-top:5px"></div>
         <div id="pending" hidden></div>
         <button id="route" hidden title="Seguir objetivo. Mova-se para cancelar.">
           <svg aria-hidden="true" id="compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor"/><path fill="currentColor" d="M12 2 18 18 12 15 6 18Z"/></svg>
@@ -754,7 +755,7 @@
     <p id="townStatus" role="status"></p>
   </dialog>
   <dialog id="atlas" aria-labelledby="atlasTitle">
-    <button id="closeAtlas">Voltar</button><small>Campanha · CP04F</small>
+    <button id="closeAtlas">Voltar</button><small>Campanha · CP04H</small>
     <h2 id="atlasTitle">Atlas dos seis sinos</h2>
     <p id="atlasProgress"></p><p id="atlasPoints"></p>
     <div id="atlasRegions"></div>
@@ -765,8 +766,9 @@
     <p id="atlasStatus" role="status"></p>
   </dialog>
   <script src="vendor/three.min.js"></script>
-  <script src="src/campaign.js?v=1"></script>
+  <script src="src/varzea.js?v=1"></script>
+  <script src="src/campaign.js?v=2"></script>
   <script src="src/render-resources.js?v=1"></script>
   <script src="src/vigilia.js?v=2"></script>
-  <script src="game.js?v=12"></script>
+  <script src="game.js?v=13"></script>
 </html>
