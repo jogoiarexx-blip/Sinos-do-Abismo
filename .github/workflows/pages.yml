@@ -20,8 +20,11 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           node --check game.js
+          node --check src/campaign.js
+          node --check src/render-resources.js
+          node --test tests/cp04f.test.js
           mkdir public
-          cp -r index.html game.js vendor public/
+          cp -r index.html game.js src vendor public/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

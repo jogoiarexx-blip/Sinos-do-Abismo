@@ -280,11 +280,12 @@ function rand() {
   seed = (seed * 16807) % 2147483647;
   return seed / 2147483647;
 }
-const mats = {},
-  cube = new T.BoxGeometry(),
-  round = new T.CylinderGeometry(1, 1, 1, 10),
-  cone = new T.ConeGeometry(1, 1, 8),
-  gem = new T.OctahedronGeometry(),
+const resources=SinosRender.create(T), sectors=SinosRender.sectors();
+const mats = resources.materials,
+  cube = resources.geometry("cube",()=>new T.BoxGeometry()),
+  round = resources.geometry("round",()=>new T.CylinderGeometry(1, 1, 1, 10)),
+  cone = resources.geometry("cone",()=>new T.ConeGeometry(1, 1, 8)),
+  gem = resources.geometry("gem",()=>new T.OctahedronGeometry()),
   stone = 0x465675,
   edge = 0x748399,
   gold = 0xe4983a,
@@ -298,10 +299,7 @@ function group(x = 0, y = 0, z = 0, p = scene) {
   return g;
 }
 function part(p, c, x, y, z, w, h, d, geo = cube) {
-  let m = (mats[c] ??=
-    typeof c === "string"
-      ? new T.MeshBasicMaterial({ color: c })
-      : new T.MeshLambertMaterial({ color: c }));
+  let m = resources.material(c);
   let o = new T.Mesh(geo, m);
   o.position.set(x, y, z);
   o.scale.set(w, h, d);
@@ -328,7 +326,7 @@ function painted(size, draw) {
   map.colorSpace = T.SRGBColorSpace;
   return map;
 }
-const stoneMap = painted(512, (ctx,n) => {
+const stoneMap = resources.texture("stone",()=>painted(512, (ctx,n) => {
   ctx.fillStyle="#444955";
   ctx.fillRect(0,0,n,n);
   for (let row=0;row<12;row++) {
@@ -362,16 +360,16 @@ const stoneMap = painted(512, (ctx,n) => {
     ctx.fillStyle=i%2 ? "#18182320" : "#ffffff22";
     ctx.fillRect(grain()*n,grain()*n,1+grain()*3,1+grain());
   }
-});
+}));
 stoneMap.wrapS=stoneMap.wrapT=T.RepeatWrapping;
 stoneMap.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
-const softMap=painted(64,ctx=>{
+const softMap=resources.texture("soft",()=>painted(64,ctx=>{
   const g=ctx.createRadialGradient(32,32,0,32,32,32);
   for (const [r,a] of [[0,1],[0.15,0.8],[0.42,0.35],[0.72,0.08],[1,0]])
     g.addColorStop(r,"rgba(255,255,255,"+a+")");
   ctx.fillStyle=g;
   ctx.fillRect(0,0,64,64);
-});
+}));
 const poolMaterial=new T.MeshBasicMaterial({map:stoneMap,vertexColors:true,fog:false});
 const torches=[-8,5,16,23];
 const ruins=[30,35,40,45];
@@ -423,7 +421,7 @@ function paving(parent,x,z,w,d,arena=false) {
   mesh.position.set(x,arena?0.001:-0.004,z);
   parent.add(mesh);
 }
-const seaMaterial=new T.ShaderMaterial({
+const seaMaterial=resources.shader("sea",()=>new T.ShaderMaterial({
   uniforms:{time:{value:0}},
   vertexShader:`
     varying vec2 water;
@@ -447,7 +445,7 @@ const seaMaterial=new T.ShaderMaterial({
          vec3(.56,.21,.05)*glint*max(0.,crest)*.38,1.);
       #include <colorspace_fragment>
     }`
-});
+}));
 function sea(parent,x,y,width,depth) {
   const m=new T.Mesh(new T.PlaneGeometry(width,depth),seaMaterial);
   m.rotation.x=-Math.PI/2;
@@ -767,10 +765,10 @@ function buildStreet() {
     const facade=z < -5.58 && y>0.72 && x<28;
     const sector = Math.floor((x+9.5)/16);
     const key=[geometry.id,surface.id,sector,facade].join(":");
-    if (!batches.has(key)) batches.set(key,{geometry,surface,facade,items:[]});
+    if (!batches.has(key)) batches.set(key,{geometry,surface,facade,sector,items:[]});
     batches.get(key).items.push(mesh);
   });
-  for (const {geometry,surface,facade,items} of batches.values()) {
+  for (const {geometry,surface,facade,sector,items} of batches.values()) {
     const mesh=new T.InstancedMesh(geometry,surface,items.length);
     items.forEach((item,i)=>{
       mesh.setMatrixAt(i,item.matrixWorld);
@@ -779,6 +777,7 @@ function buildStreet() {
     mesh.computeBoundingBox();
     if (facade) buildings.push(mesh);
     statics.add(mesh);
+    sectors.add(sector,mesh);
   }
   scene.remove(world);
   world.clear();
@@ -790,7 +789,7 @@ function cullStreet(orbit) {
   cam.updateMatrixWorld();
   clipping.setFromProjectionMatrix(viewProjection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
   if (fight.active) return;
-  for(const mesh of statics.children) mesh.visible=clipping.intersectsBox(mesh.boundingBox);
+  sectors.cull(clipping);
   // Evita que o casario esconda o herói ao girar para o outro lado da praça.
   particles.hideWindows.value=Number(running && Math.cos(orbit)<-0.3 && hero.p.z<0.5);
   if (particles.hideWindows.value) {
@@ -858,6 +857,7 @@ const hero = actor(),
   mobs = [],
   key = "sinos-abismo.cp01",
   fresh = () => ({
+    schemaVersion:SinosCampaign.VERSION,
     kills: 0,
     guardians: 0,
     assists: 0,
@@ -887,18 +887,20 @@ let save = fresh(),
   cool = 0,
   timer = 0,
   hold = false;
-let lastSaved = null;
+let lastSaved = null, saveReadError=false;
 try {
   const previous = lastSaved = localStorage.getItem(key);
   const data = JSON.parse(previous);
-  save = { ...fresh(), ...data };
-  if (data && data.rescued === undefined && !localStorage.getItem(key + ".cp03"))
-    localStorage.setItem(key + ".cp03", previous);
-} catch {}
+  if (previous!==null) {
+    save = SinosCampaign.decode(previous,fresh());
+    if (data.schemaVersion===undefined && !localStorage.getItem(key+".cp04f-backup"))
+      localStorage.setItem(key+".cp04f-backup",previous);
+  }
+} catch {saveReadError=true;}
 if (save.win) save.rescued = true;
 // Uma escrita por operação. O saldo e o recibo sempre pertencem ao mesmo save.
 function writeState(next) {
-  if (localStorage.getItem(key) !== lastSaved) throw new Error("stale");
+  if (saveReadError || localStorage.getItem(key) !== lastSaved) throw new Error("stale");
   const raw = JSON.stringify(next);
   localStorage.setItem(key,raw);
   lastSaved = raw;
@@ -1173,13 +1175,9 @@ const encounters = [
   [40, 1, "Lanceiro", 125, null],
   [43, 0, "Capitão da eclusa", 260, 6],
 ];
-const xp = () =>
-  save.duoKills * 30 +
-  save.kills * 30 +
-  Number(save.win) * 40 +
-  save.fallen.length * 60;
-const level = () =>
-  1 + Number(xp() >= 130) + Number(xp() >= 250) + Number(xp() >= 430);
+const xp = () => SinosCampaign.legacyXP(save);
+const level = () => SinosCampaign.legacyLevel(save);
+const campaignProgress=()=>SinosCampaign.progression(save);
 const coins = () =>
   Number(save.contract)*150 +
   lootCount() * 300 +
@@ -1237,6 +1235,7 @@ function equipVisual() {
   plate.material = save.armor === 7 ? violet : save.armor === 5 ? emerald : mats[gold];
 }
 function showGear() {
+  $("bagAtlas").disabled=duo.active || fight.active;
   $("loot").textContent = lootCount() ?
     "Bronze × "+lootCount()+" · Molde da Eclusa · Fragmentos × "+save.fragments+
     (save.pending?" · 1 em risco":"") : "";
@@ -1333,21 +1332,21 @@ function spawnMarsh() {
   });
 }
 function ui() {
-  $("level").textContent = level();
-  $("level").parentElement.setAttribute("aria-label","Nível "+level());
+  const progress=campaignProgress();
+  $("level").textContent = progress.level;
+  $("level").parentElement.setAttribute("aria-label","Nível "+progress.level);
   $("hp").style.width = hero.hp + "%";
   $("stats").textContent = hero.hp + " / 100 PV";
   $("coins").textContent = coins().toLocaleString("pt-BR");
-  $("heroName").dataset.lv=level();
+  $("heroName").dataset.lv=progress.level;
   $("hud").classList.toggle("critical",hero.hp<=25);
   $("healText").textContent = "Curar " + save.potions;
   $("heal").classList.toggle("wait", !duo.active && save.potions===0);
   $("chapter").textContent = save.win
     ? "VÁRZEA DAS CORRENTES"
     : "A ÚLTIMA BADALADA";
-  const stops=[0,130,250,430], base=stops[level()-1], next=stops[level()];
-  $("xpFill").style.width=(next?100*(xp()-base)/(next-base):100)+"%";
-  $("xp").textContent=next?xp()+" / "+next+" XP":xp()+" XP · Nível máximo";
+  $("xpFill").style.width=progress.percent+"%";
+  $("xp").textContent=progress.needed?progress.earned+" / "+progress.needed+" XP":progress.xp+" XP · Nível máximo";
   $("goal").textContent = save.win
     ? save.fallen.length === 5
       ? save.guardians ? "Guardião vencido · Repetir no sino" : "Entre na arena pelo altar ou sino"
@@ -1414,7 +1413,7 @@ function start(reset) {
         : "Siga as marcas douradas até a ponte",
   );
 }
-$("play").onclick = () => start(false);
+$("play").onclick = () => {if(saveReadError) return openAtlas(); start(false);};
 $("reset").onclick = () => {
   if (confirm("Apagar o progresso e reiniciar?")) start(true);
 };
@@ -2504,6 +2503,7 @@ function resetRoom(msg = "Escolham quem vai hospedar a sala.") {
   statusText(msg);
 }
 $("party").onclick = $("group").onclick = () => {
+  if(saveReadError) return openAtlas();
   clear();
   activity=available()?"lock":"bridge";
   resetRoom();
@@ -3789,3 +3789,61 @@ systemMotion.addEventListener("change",syncPrefs);
 syncPrefs();
 
 ui();
+
+// CP04F — atlas and backup are local-only, no networking or new maps implied.
+function openAtlas() {
+  if(duo.active || link || fight.active) return;
+  clear();
+  if($("bag").open) $("bag").close();
+  const p=campaignProgress();
+  $("atlasProgress").textContent="Nível "+p.level+" / 100 · "+p.xp.toLocaleString("pt-BR")+" XP acumulados";
+  $("atlasPoints").textContent=p.talentPoints+" pontos conquistados · distribuição será liberada na etapa de classes.";
+  $("atlasStatus").textContent=saveReadError?"A gravação não pôde ser lida. Exporte o original ou restaure um backup válido.":"";
+  $("atlasImport").disabled=running;
+  $("atlasFile").disabled=running;
+  $("atlasRegions").replaceChildren(...SinosCampaign.regions.map(r=>{
+    const a=document.createElement("article");
+    a.className="atlasRegion";
+    a.dataset.playable=String(r.playable);
+    const h=document.createElement("strong"); h.textContent=r.name;
+    const status=document.createElement("small"); status.textContent="NV "+r.min+"–"+r.max+" · "+SinosCampaign.regionStatus(save,r);
+    const desc=document.createElement("p"); desc.textContent=r.description;
+    const boss=document.createElement("small"); boss.textContent=r.boss+" · "+r.resource;
+    a.append(h,status,desc,boss); return a;
+  }));
+  $("atlas").showModal();
+  $("atlas").scrollTop=0;
+}
+$("menuAtlas").onclick=$("bagAtlas").onclick=openAtlas;
+$("closeAtlas").onclick=()=>$("atlas").close();
+$("atlasExport").onclick=()=>{
+  try {
+    const raw=localStorage.getItem(key);
+    if(!raw) throw Error("Ainda não existe uma campanha gravada.");
+    const url=URL.createObjectURL(new Blob([raw],{type:"application/json"}));
+    const a=document.createElement("a");
+    a.href=url; a.download="sinos-do-abismo-personagem.json"; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    $("atlasStatus").textContent="Backup solicitado ao navegador.";
+  } catch(e) {$("atlasStatus").textContent=e.message;}
+};
+$("atlasImport").onclick=()=>$("atlasFile").click();
+$("atlasFile").onchange=async e=>{
+  const file=e.target.files[0]; e.target.value="";
+  if(!file || running || duo.active || link) return;
+  try {
+    if(file.size>256*1024) throw Error("Arquivo de gravação muito grande.");
+    const next=SinosCampaign.decode(await file.text(),fresh());
+    if(running || duo.active || link) throw Error("Volte ao menu antes de restaurar.");
+    if(!confirm("Restaurar Ferrante — nível "+SinosCampaign.progression(next).level+"? O progresso atual será substituído; uma cópia será preservada neste navegador.")) return;
+    const raw=localStorage.getItem(key);
+    if(raw!==lastSaved) throw Error("Outra aba modificou o progresso. Recarregue antes de restaurar.");
+    if(raw!==null) localStorage.setItem(key+".antes-restauracao",raw);
+    localStorage.setItem(key,JSON.stringify(next));
+    location.reload();
+  } catch(error) {$("atlasStatus").textContent="Não restaurado: "+error.message;}
+};
+// Compile the visible initial scene outside the first input path. Other regions
+// can reuse the same cache; the Canvas fallback never attempts GPU compilation.
+if(!renderer.compat && typeof renderer.compile==="function" && typeof requestIdleCallback==="function")
+  requestIdleCallback(()=>{if(!running && !document.hidden) {try{renderer.compile(scene,cam);}catch(e){console.warn("Pré-compilação indisponível",e);}}},{timeout:1500});
