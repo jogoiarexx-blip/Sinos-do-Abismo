@@ -500,6 +500,60 @@
       #room #out,#room #incoming {height:48px}
       #hud.inGroup #ally {gap:3px 6px;font-size:10px}
     }
+    #menuRole {position:absolute;left:calc(var(--gap) + 85px);top:var(--gap);padding:6px 11px;gap:7px;min-height:36px;color:var(--tone)}
+    #menuRole svg {width:22px;height:22px}
+    #cover #pomar {background:linear-gradient(115deg,#382032,#592135,#301d3d);color:#ffe4b1}
+    #cover:has(#pomar:not([hidden]))>p:first-of-type {display:none}
+    #roleBook {width:min(670px,94vw);background:radial-gradient(ellipse at 20% -40%,#27455a,#0c1729 60%,#090e19)}
+    #roleClose {float:right}
+    #roleList,#specList {display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+    #roleList button,#specList button {justify-content:start;gap:10px;padding:12px;text-align:left;margin:0;
+      color:var(--ink);background:#081522;border:1px solid #314459;font:17px Georgia}
+    #roleList button[aria-pressed=true],#specList button[aria-pressed=true],#relicList button[aria-pressed=true] {
+      background:linear-gradient(110deg,#163c44,#182332);border-color:var(--ink);box-shadow:inset 0 -3px var(--ink)}
+    #roleList svg {height:46px;width:46px;flex:none}
+    #roleList span,#specList span {display:block;font:12px/1.4 Arial;color:#c5d7dd;margin-top:4px}
+    #specList button {display:block}
+    #roleBook h3 {color:var(--ink);font:22px Georgia;margin:15px 0 4px}
+    #roleBook p {margin:5px 0 13px}
+    #roleBook .primary,#bagRole,#atlasTrip {width:100%;margin-top:10px}
+    #relicList button {--ink:#e8c188;display:block;width:100%;font-size:13px}
+    #skills #technique {color:var(--tone);background:radial-gradient(#203b47,#0d1424 75%);box-shadow:0 0 0 3px #07101f,0 0 12px var(--tone)}
+    #skills #technique:disabled {color:#a7b0bb;box-shadow:0 0 0 3px #07101f}
+    #skills #technique svg {width:29px;height:29px}
+    #chargeLine {position:absolute;bottom:10px;display:flex;gap:3px}
+    #chargeLine i {width:6px;height:4px;transform:skew(-16deg);background:#556073}
+    #chargeLine .lit {background:var(--tone)}
+    #technique kbd {bottom:-13px}
+    #voyage {background:#15363d;border-color:#7faf98;color:#b8ffe0;padding:6px 10px;margin-top:6px;font-size:12px}
+    #hud.orchard #townHint,#hud.orchard #caveHint {display:none!important}
+    @media(pointer:coarse),(max-width:760px),(max-height:540px) {
+      #use {max-width:134px;padding:6px 9px}
+      #skills #technique {position:absolute;left:auto;right:146px;bottom:calc(100% + 7px);height:52px;width:52px;padding-bottom:6px;font-size:9px}
+      #skills #technique svg {width:22px;height:22px}
+      #chargeLine {bottom:6px}
+      #menuRole {font-size:12px;padding:4px 8px}
+      #roleList button,#specList button {font-size:15px;padding:8px;gap:6px}
+      #roleList svg {width:32px;height:32px}
+      #roleList span {font-size:11px}
+    }
+    @media(max-width:575px) {
+      #skills #technique {left:auto;bottom:139px}
+      #roleList button {flex-direction:column;text-align:center;font-size:14px}
+      #menuRole {left:calc(var(--gap) + 74px);padding:4px;gap:4px}
+      #roleBook {padding:12px}
+    }
+    @media(orientation:landscape) and (max-height:510px) {
+      #menu {padding-top:40px}
+      #cover h1 {font-size:min(7.2vw,9vh)}
+      #cover p {display:none}
+      #roleBook {padding:10px 14px}
+      #roleBook h2 {font-size:22px}
+      #roleBook h3 {margin-top:8px;font-size:19px}
+      #roleBook p {font-size:13px;line-height:1.3;margin-block:5px}
+      #roleList {grid-template-columns:repeat(4,1fr)}
+      #roleList button {flex-direction:column;text-align:center}
+    }
   </style>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>
@@ -509,6 +563,22 @@
       <linearGradient id="iron" x2=".8" y2="1">
         <stop stop-color="#c7e3f5"/><stop offset=".28" stop-color="#6381a8"/><stop offset=".55" stop-color="#243047"/><stop offset="1" stop-color="#101722"/>
       </linearGradient>
+      <symbol id="sigil0" viewBox="0 0 48 48">
+        <path fill="currentColor" d="M23 1h2l3 20-4 9-4-9zM3 10l14 5 1 6-9-3 3 12 9 9 3-7 3 7 9-9 3-12-9 3 1-6 14-5-5 23-16 14L8 33z"/>
+        <path fill="none" stroke="currentColor" stroke-width="2" d="m13 25 11 4 11-4M24 28v15"/>
+      </symbol>
+      <symbol id="sigil1" viewBox="0 0 48 48">
+        <path fill="currentColor" d="m24 1 8 16-8 18-8-18zM3 11l11 7 7 18-13-9zm42 0-11 7-7 18 13-9zM1 30l17 7 6 10L8 39zm46 0-17 7-6 10 16-8z"/>
+        <path stroke="#0a2936" stroke-width="2" d="M24 9v18"/>
+      </symbol>
+      <symbol id="sigil2" viewBox="0 0 48 48">
+        <path fill="currentColor" d="M44 3 38 20l-3-5-20 21-1 7-11 3 6-8-7 1 4-9 7-1 19-17-6-3z"/>
+        <path fill="none" stroke="currentColor" stroke-width="2.5" d="M3 6Q43 3 42 44L9 38Z"/>
+      </symbol>
+      <symbol id="sigil3" viewBox="0 0 48 48">
+        <path fill="currentColor" d="M29 1Q11 12 16 28L5 15Q1 38 22 45c-5-6-4-12 2-20q11 14 2 20 22-7 17-32l-11 13Q38 17 29 1Z"/>
+        <path fill="currentColor" d="m24 32 3 6-3 5-3-5z"/>
+      </symbol>
       <symbol id="helmet" viewBox="0 0 80 80">
         <path fill="#761e26" d="M15 62 32 52h19l15 12-16 15H29z"/>
         <path fill="#d0382d" d="M32 21 29 12l6-8L50 2l12 8 3 12-5 14-5-13-9-5-5 7z"/>
@@ -564,12 +634,14 @@
   </svg>
   <section id="menu">
     <button id="menuAtlas">Atlas</button>
+    <button id="menuRole" title="Escolher classe"><svg aria-hidden="true"><use href="#sigil0"/></svg><span>Classe</span> ▾</button>
     <button id="openPrefs"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 5h8m4 0h8M2 12h3m4 0h13M2 19h12m4 0h4"/><circle cx="12" cy="5" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="16" cy="19" r="2"/></svg>Ajustes</button>
     <div id="cover">
       <small class="chapterline">Capítulo I &nbsp;·&nbsp; Vigília</small>
       <h1>Sinos <span>do</span> Abismo</h1>
       <p>A maré trouxe os mortos de volta.<br>Liberte Iara e desperte o sino.</p>
       <button id="play"><svg aria-hidden="true"><use href="#swords"/></svg>Entrar em Vigília</button>
+      <button id="pomar" hidden><svg aria-hidden="true"><use href="#bellIcon"/></svg>Pomar de Ossos</button>
       <button id="party"><svg aria-hidden="true"><use href="#team"/></svg>Jogar em grupo</button>
       <button id="reset" hidden>Novo jogo</button>
       <p id="graphicsError" role="alert" hidden>O navegador não conseguiu abrir o desenho em 3D ou 2D. Ative a aceleração gráfica e recarregue o jogo.</p>
@@ -599,6 +671,7 @@
       <div>
         <small id="chapter"></small>
         <div id="goal"></div>
+        <button id="voyage" hidden>Ir ao Pomar</button>
         <div id="rune"></div>
         <div id="townHint" hidden>Praça do Bronze · ao sul</div>
         <div id="caveHint" hidden style="font:12px/1.35 Arial;color:#94f7dd;margin-top:5px"></div>
@@ -611,7 +684,7 @@
     </article>
     <div id="gallerySignal" hidden><span id="jet0"></span><span id="jet1"></span></div>
     <div id="bossPanel" hidden>
-      <div>Guardião da Eclusa <span id="bossLife"></span></div>
+      <div><span id="bossName">Guardião da Eclusa</span> <span id="bossLife"></span></div>
       <progress id="boss" aria-label="Vida do Guardião" hidden max="6000"></progress>
     </div>
     <div id="alertBox" hidden><span id="alertText"></span><i id="alertFill"></i></div>
@@ -624,6 +697,7 @@
       <button id="home" title="Menu (Esc)"><svg aria-hidden="true"><use href="#menuIcon"/></svg><span id="homeText">Menu</span></button>
     </nav>
     <div id="skills">
+      <button id="technique" disabled><svg aria-hidden="true"><use href="#sigil0"/></svg><span id="techLabel"></span><div id="chargeLine"><i></i><i></i><i></i><i></i></div><kbd>F</kbd></button>
       <button id="heal" title="Curar (Q)"><svg aria-hidden="true"><use href="#flask"/></svg><span id="healText">Curar</span><kbd>Q</kbd></button>
       <button id="strike" title="Mantenha pressionado para atacar"><svg aria-hidden="true"><use href="#swords"/></svg><span id="attackLabel">Atacar</span><kbd>Espaço</kbd></button>
       <button id="dodge" title="Esquivar (Shift)"><svg aria-hidden="true"><use href="#dash"/></svg><span id="dodgeText">Esquiva</span><kbd>Shift</kbd></button>
@@ -632,6 +706,15 @@
     <div id="msg" role="status"></div>
     <div id="floats" aria-hidden="true"></div>
   </section>
+  <dialog id="roleBook" aria-labelledby="roleTitle">
+    <button id="roleClose">Voltar</button>
+    <small>Vigília · Arsenal</small>
+    <h2 id="roleTitle">Escolha sua classe</h2>
+    <div id="roleList"></div>
+    <h3 id="roleSkill"></h3><p id="roleDetail"></p>
+    <p id="specHint"></p><div id="specList"></div>
+    <button class="primary" id="roleSave"></button>
+  </dialog>
   <dialog id="prefs" aria-labelledby="prefsTitle">
     <button id="leavePrefs">Voltar</button>
     <small id="modeTag">Vigília</small>
@@ -714,8 +797,9 @@
     <p>Acerte o mesmo alvo três vezes. Recarga de 6 s.</p>
   </dialog>
   <dialog id="bag">
-    <button id="close">Voltar</button><small>FERRANTE</small>
+    <button id="close">Voltar</button><small id="bagName">Ferrante</small>
     <h2>Mochila</h2>
+    <button id="bagRole">Classe e especialização</button>
     <button id="bagAtlas">Atlas e progresso</button>
     <div id="loot"></div>
     <p id="archive" hidden></p>
@@ -726,7 +810,7 @@
     <button id="sellBag"></button>
     <p id="saleNote" role="status"></p>
     <small>EQUIPAMENTOS</small>
-    <div id="items"></div>
+    <div id="items"></div><div id="relicList"></div>
     <button id="buy">Comprar poção · 30 moedas</button>
   </dialog>
 
@@ -796,11 +880,11 @@
     <p id="townStatus" role="status"></p>
   </dialog>
   <dialog id="atlas" aria-labelledby="atlasTitle">
-    <button id="closeAtlas">Voltar</button><small>Campanha · CP04H</small>
+    <button id="closeAtlas">Voltar</button><small>Campanha · CP06</small>
     <h2 id="atlasTitle">Atlas dos seis sinos</h2>
     <p id="atlasProgress"></p><p id="atlasPoints"></p>
     <div id="atlasRegions"></div>
-    <p>O atlas registra as regiões do GDD. Apenas a Várzea está jogável nesta versão.</p>
+    <button id="atlasTrip" class="primary" hidden>Viajar ao Pomar de Ossos</button>
     <button id="atlasExport">Exportar personagem</button>
     <button id="atlasImport">Restaurar backup no menu</button>
     <input type="file" id="atlasFile" accept=".json,application/json" hidden>
@@ -809,10 +893,13 @@
   <script src="vendor/three.min.js"></script>
   <script src="src/varzea.js?v=1"></script>
   <script src="src/hunt.js?v=1"></script>
-  <script src="src/campaign.js?v=3"></script>
+  <script src="src/paths.js?v=1"></script>
+  <script src="src/campaign.js?v=4"></script>
   <script src="src/render-resources.js?v=1"></script>
   <script src="src/vigilia.js?v=2"></script>
-  <script src="src/party.js?v=1"></script>
+  <script src="src/party.js?v=2"></script>
   <script src="src/room.js?v=1"></script>
-  <script src="game.js?v=15"></script>
+  <script src="src/arts.js?v=1"></script>
+  <script src="src/orchard.js?v=1"></script>
+  <script src="game.js?v=16"></script>
 </html>

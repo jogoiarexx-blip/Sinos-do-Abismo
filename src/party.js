@@ -1,7 +1,7 @@
 // CP05. Regras compartilhadas pelo anfitrião e pelos convidados.
 (function(root) {
   "use strict";
-  const protocol="SDA5", reservation=90000, contact=30000, invitation=300000;
+  const protocol="SDA6", reservation=90000, contact=30000, invitation=300000;
   const colors=["#ffca64","#67f9d5","#bfa0ff","#75c6ff"];
   const size=n=>Number.isInteger(n)&&n>=2&&n<=4;
   const slot=(i,n)=>size(n)&&Number.isInteger(i)&&i>0&&i<n;

@@ -170,7 +170,7 @@ Three.js, TypeScript e Vite. Gerar arquivos estáticos com caminhos relativos pa
 
 A CP04I já permite explorar a Praça do Bronze e a gruta, enfrentar inimigos que retornam e vender peças repetidas. A CP05 amplia as duas expedições cooperativas. A campanha e os itens continuam salvos no navegador de cada participante.
 
-**Como reunir o grupo.** Todos devem atualizar o jogo antes de entrar. Em **Jogar em grupo**, o anfitrião escolhe a ponte ou a Eclusa e o total de pessoas, incluindo ele próprio. Cada convidado usa **Entrar com convite**, cola o código e devolve a resposta em privado. O anfitrião confirma cada resposta antes de convidar o próximo. Cada convite inicial vale cinco minutos. Códigos anteriores à CP05 são incompatíveis.
+**Como reunir o grupo.** Todos devem atualizar o jogo antes de entrar. Em **Jogar em grupo**, o anfitrião escolhe a ponte ou a Eclusa e o total de pessoas, incluindo ele próprio. Cada convidado usa **Entrar com convite**, cola o código e devolve a resposta em privado. O anfitrião confirma cada resposta antes de convidar o próximo. Cada convite inicial vale cinco minutos. A CP06 inclui classe, especialização e amuleto no convite. Gere novos códigos para todos os jogadores.
 
 | Participantes | Vida do Guardião | Convites individuais |
 |---|---:|---:|
@@ -182,7 +182,31 @@ A CP04I já permite explorar a Praça do Bronze e a gruta, enfrentar inimigos qu
 
 **Quando alguém cai da conexão.** O combate pausa e o anfitrião reserva a vaga por até 90 segundos. O convidado deve manter a aba original e usar o novo convite da mesma vaga. Pode recarregar essa aba e voltar pelo menu de grupo. Sem resposta do anfitrião, o convidado volta ao solo após 30 segundos. O anfitrião pode liberar a vaga para o restante do grupo prosseguir. A vida inicial do chefe não diminui. A sala depende do anfitrião e ainda não aceita espectadores externos.
 
-**Validação local.** No Chromium com WebRTC local, a interrupção entre gravar o saque e avisar o anfitrião foi recuperada sem repetir o prêmio. Quatro perfis extraíram um fragmento cada. Na entrada da arena em WebGL, o quadro observado teve 45 chamadas de desenho e duas texturas, com materiais compartilhados. Ainda falta medir a sessão de dez minutos em hardware físico e testar redes diferentes. O próximo marco é a CP06, com as demais classes, o Pomar de Ossos e as especializações.
+**Validação local.** No Chromium com WebRTC local, a interrupção entre gravar o saque e avisar o anfitrião foi recuperada sem repetir o prêmio. Quatro perfis extraíram um fragmento cada. Na entrada da arena em WebGL, o quadro observado na CP05 teve 45 chamadas de desenho e duas texturas, com materiais compartilhados. Ainda falta medir a sessão de dez minutos em hardware físico e testar redes diferentes.
+
+## 14. CP06 · O sino sob a casca
+
+**Classe e campanha.** Selecione o nome da classe no menu ou abra **Mochila → Classe e especialização** em Vigília. As quatro classes compartilham a campanha, o saque e o nível. Cada uma lembra a própria especialização. A troca é gratuita. As armas equipadas determinam o ataque mesmo quando a classe usa outro modelo visual.
+
+Acertos enchem as quatro marcas da técnica. Pressione **F** ou toque no símbolo aceso. A técnica funciona na campanha solo e na Eclusa em grupo. A guarda da ponte continua uma atividade introdutória com equipamento padronizado. A distribuição individual de atributos e as demais técnicas do plano de longo prazo continuam pendentes.
+
+| Classe | Técnica atual | Escolha a partir do nível 30 |
+|---|---|---|
+| Ferrante | Forja atinge adversários ao redor e protege por 1,4 s | Bastião estende a proteção para 3 s. Carrasco dobra o dano da descarga. |
+| Tecelã de Sal | Cristal explode em um raio de 3 m no alvo | Geômetra amplia o raio para 5 m. Oráculo recupera 20 PV. |
+| Batedor de Vidro | Flecha atravessa alvos em linha. Reposicionar-se 2 m concede mira extra | Vigia alcança 8 m com o disparo básico. Sabotador aumenta o dano da técnica em 50%. |
+| Cantora de Cinzas | Pulso restaura 24 PV e converte o excedente pessoal em dano. Cura o grupo próximo na Eclusa | Custódia restaura 40 PV. Arauta dobra o dano direto. |
+
+**Pomar de Ossos.** A região abre depois de limpar a Várzea, vencer o Guardião na campanha e extrair no altar. Gastar o fragmento na oficina mantém o acesso. O menu, o Atlas e a missão em Vigília oferecem a viagem. Por enquanto o Pomar é uma expedição solo.
+
+1. Derrote uma mariposa e um espantalho na margem oeste. Toque o sino para formar a passarela de raízes. Esse atalho permanece na gravação.
+2. Cruze a passarela e elimine quatro guardas da segunda ilha. Cada uma das seis primeiras baixas concede uma fibra e 45 moedas. A terceira libera o amuleto Trama de raiz, com +2 DEF.
+3. Entre pelo arco de ossos. A Viúva do Enxerto tem 5.200 PV. Saia do círculo de raízes, procure o centro da coroa oca e desvie lateralmente da faixa de espinhos. Cada aviso dura 1,4 s. Após atacar, a Viúva recebe 45% a mais de dano por 1,6 s.
+4. A vitória grava três fibras e 350 moedas. A primeira libera a Presa da Viúva, com +9 ATQ. Equipe um amuleto por vez na mochila. O chefe retorna após 15 minutos. Em caso de derrota, a passarela e os encontros concluídos são preservados.
+
+**Ritmo desta versão.** O jogo soma ao XP acumulado o valor necessário para alcançar o nível 16 na entrada, mais dois níveis de referência por adversário único e o marco do nível 30 na primeira vitória. O valor vem do progresso salvo e não se acumula ao recarregar. A regra também vale para gravações antigas qualificadas. É uma curva provisória para a campanha atual.
+
+**Verificação.** O teste de percurso parte de uma gravação anterior à Eclusa e usa os controles do jogo com relógio acelerado. As quatro classes venceram os dois chefes em 2D e 3D. O Pomar só cria os modelos na primeira visita e reaproveita as texturas de piso e sombra. A CP07 prevê Salinas do Espelho, asas, conjuntos e contratos.
 
 ## Referências técnicas
 

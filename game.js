@@ -211,7 +211,7 @@ function paintVigil(canvas,c) {
   }
   function knight(a,who) {
     const {x,z}=a.p,boss=who==="boss",foe=who==="foe",hostile=foe||boss;
-    const cape=hostile?"#0f535c":who==="ally"?SinosParty.colors[a.teamSlot]:"#b72f33",trim=hostile?foam:duo.active?SinosParty.colors[a.teamSlot]:brass;
+    const cape=hostile?"#0f535c":who==="ally"?SinosParty.colors[a.teamSlot]:a.role?Paths.roles[a.role].tint:"#b72f33",trim=hostile?foam:duo.active?SinosParty.colors[a.teamSlot]:brass;
     if(foe && a.wind>0) disc(x,z,Varzea.foes[a.side]?.r??1.65,"#ff422477","#ffa066");
     disc(x,z,boss?1.46:.69,"#06121e99",hostile?null:trim);
     upright(x,z,boss?1.72:foe?.92:1);
@@ -232,7 +232,12 @@ function paintVigil(canvas,c) {
     shape(trim,.56,-.9,.71,-.69,.56,-.48,.41,-.69);
     c.translate(-.56,-.68);
     c.rotate(a.wind>0?-.55:a.arm.rotation.y-.29);
-    shape(hostile?foam:who==="hero" && mark.visible?light:"#e3f8ff",-.12,0,-.1,-.84,0,-1.12,.12,-.84,.12,0);
+    if(!hostile && a.role) {
+      const color=Paths.roles[a.role].tint;
+      if(a.role===1)shape(color,0,-1.85,.26,-1.22,0,-.83,-.26,-1.22);
+      if(a.role===2){c.beginPath();c.arc(-.34,-.6,.72,-1.3,1.3);finish(null,color,.13);}
+      if(a.role===3)disc(0,-1.08,.33,null,color,.12);
+    }else shape(hostile?foam:who==="hero" && mark.visible?light:"#e3f8ff",-.12,0,-.1,-.84,0,-1.12,.12,-.84,.12,0);
     box(-.26,-.09,.52,.12,brass);
     c.restore();
     if(foe) {
@@ -255,13 +260,15 @@ function paintVigil(canvas,c) {
     c.setTransform(w*m[0]/2,-h*m[1]/2,w*m[8]/2,-h*m[9]/2,w*(1+m[12])/2,h*(1-m[13])/2);
     const offset=reduced.matches?0:Math.sin(last)*.25;
     for(let i=0;i<135;i++) box(viewCenter.x-20+i*7%41+offset,i*17%29-14,1.1,.055,"#51cad522");
-    if(gallery.visible) passage();
+    if(Grove.active)Grove.draw({c,tile,box,disc,shape,glow,upright,jewel});
+    else if(gallery.visible) passage();
     else if(chamber.visible) arena();
     else {
       road();
       for(const a of duo.active?duo.foes:mobs) if(a.hp>0 && a.root.visible) knight(a,"foe");
     }
     if(duo.active) for(const a of duo.allies)if(a.root.visible)knight(a,"ally");
+    Arts.draw(c,disc,upright,shape);
     if(hero.root.visible) knight(hero,"hero");
     if(arrow.visible) {
       upright(arrow.position.x,arrow.position.z);
@@ -387,7 +394,7 @@ const poolMaterial=new T.MeshBasicMaterial({map:stoneMap,vertexColors:true,fog:f
 const torches=[-8,5,16,23];
 const ruins=[30,35,40,45];
 const cottages=[-8,-3.8,0.5,5,16,20.3,24.6];
-function paving(parent,x,z,w,d,arena=false) {
+function paving(parent,x,z,w,d,arena=false,orchard=false) {
   const geo=arena ? new T.RingGeometry(0,7.95,64,18) :
     new T.PlaneGeometry(w,d,Math.ceil(w*2.5),Math.ceil(d*2.5));
   geo.rotateX(-Math.PI/2);
@@ -399,7 +406,20 @@ function paving(parent,x,z,w,d,arena=false) {
   for(let i=0;i<position.count;i++) {
     const u=x+position.getX(i), v=z+position.getZ(i);
     uv.setXY(i,u/6,v/6);
-    if (arena) {
+    if(orchard){
+      const r=Math.hypot(u,v);
+      color.set(arena?0x855778:0x897272);
+      color.multiplyScalar(.75+.15*Math.cos(1.53*u+.53*v)+.17*grain());
+      if(arena){
+        warm(.75*pool(r-6.8,0,1.48)+.62*pool(u,v,2.9));
+        color.g+=.21*pool(r-3,0,.8);
+      }else{
+        const bank=pool(0,Math.abs(v)-5.65,3.3);
+        color.r+=.29*bank;
+        color.g+=.07*pool(0,v,4);
+        warm(.58*pool(u-12,v,4.8)+.55*pool(u-33.8,v,4.4));
+      }
+    } else if (arena) {
       const radius=Math.hypot(u,v);
       color.set(0x527584).multiplyScalar(0.6+0.55*pool(u,v,9));
       color.g+=0.13*pool(radius-7,0,2);
@@ -810,10 +830,10 @@ function buildStreet() {
 buildStreet();
 const clipping=new T.Frustum(), viewProjection=new T.Matrix4();
 function cullStreet(orbit) {
-  shore.visible=statics.visible=!fight.active;
+  shore.visible=statics.visible=!fight.active&&!Grove.active;
   cam.updateMatrixWorld();
   clipping.setFromProjectionMatrix(viewProjection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
-  if (fight.active) return;
+  if (fight.active || Grove.active) return;
   sectors.cull(clipping);
   // Evita que o casario esconda o herói ao girar para o outro lado da praça.
   particles.hideWindows.value=Number(running && Math.cos(orbit)<-0.3 && hero.p.z<0.5);
@@ -878,7 +898,7 @@ function actor(enemy = false) {
   }
   assemble(body,enemy?"drowned":"ferrante");
   root.userData.fighter=true;
-  return {root,body,legs,arm,p:root.position,hp:60,cd:0};
+  return {root,body,legs,arm,suit:body.children.find(m=>m.material===solid),p:root.position,hp:60,cd:0};
 }
 const hero = actor(),
   mobs = [],
@@ -886,6 +906,7 @@ const hero = actor(),
   fresh = () => ({
     schemaVersion:SinosCampaign.VERSION,
     hunt:Hunt.empty(),
+    path:Paths.fresh(),
     caveMask:0,
     kills: 0,
     guardians: 0,
@@ -1095,7 +1116,7 @@ function runeHit(m) {
   hits = 0;
   if (runeWait > 0) return;
   if (save.rune === "Impacto") {
-    if (m === guardian) {
+    if (m === guardian || m.widow) {
       m.hp -= 10;
       runeWait = 6;
       return;
@@ -1121,7 +1142,7 @@ function dodge() {
   const z = stick[1] + Number(!!keys.KeyS) - Number(!!keys.KeyW);
   let a = Math.atan2(x, z) + angle;
   if (!x && !z) {
-    const [foe, dist] = nearest(hero, mobs);
+    const [foe, dist] = nearest(hero, Grove.active?Grove.targets():mobs);
     a = foe && dist < 4 ? Math.atan2(hero.p.x - foe.p.x, hero.p.z - foe.p.z)
       : hero.root.rotation.y;
   }
@@ -1209,7 +1230,7 @@ const xp = () => SinosCampaign.legacyXP(save);
 const level = () => SinosCampaign.legacyLevel(save);
 const campaignProgress=()=>SinosCampaign.progression(save);
 const coins = () =>
-  save.hunt.sales + Varzea.reward(save.caveMask)+Number(save.contract)*150 +
+  Paths.coins(save.path) + save.hunt.sales + Varzea.reward(save.caveMask)+Number(save.contract)*150 +
   lootCount() * 300 +
   save.duoKills * 25 +
   save.kills * 25 +
@@ -1258,7 +1279,7 @@ const forgedMetal=new T.MeshBasicMaterial({color:0xffeb97});
 function equipVisual() {
   // A troca de material da lâmina ou da placa exige reagrupar as instâncias.
   if (groups.length) rebuildCrowd([]);
-  mark.visible=save.tempered && save.weapon===3;
+  mark.visible=!save.path.role && save.tempered && save.weapon===3;
   arc.material.color.set(mark.visible ? 0xffbc36 : 0xffdf9b);
   blade.material = mark.visible ? forgedMetal : [steel, mats[fire], emerald, violet][save.weapon];
   blade.scale.z = 0.98 + save.weapon * 0.18;
@@ -1282,6 +1303,7 @@ function sellLoot(town){
 $("sellTown").onclick=()=>sellLoot(true);
 $("sellBag").onclick=()=>sellLoot(false);
 function showGear() {
+  Arts.bag();
   const lines=[];
   Hunt.goods.forEach(([name,price,def],i)=>{
     const n=save.hunt.stock[i];
@@ -1304,9 +1326,9 @@ function showGear() {
   if (gain>0) $("gearNote").textContent="Arma disponível com +"+gain+" ATQ sobre a atual";
   $("power").textContent =
     "Ataque " +
-    equipment(save.weapon)[2] +
+    (equipment(save.weapon)[2]+Arts.extra(hero)) +
     " · Defesa " +
-    gear[save.armor || 4][2] +
+    (gear[save.armor || 4][2]+Arts.defense(hero)) +
     " · " +
     coins() +
     " moedas";
@@ -1465,7 +1487,7 @@ function ui() {
       ? "Derrote os afogados · " + save.kills + "/3"
       : !save.rescued ? "Solte Iara junto ao guincho"
       : !save.rune ? "Escolha uma runa com Iara na praça" : "Volte ao sino e toque";
-  if (!fight.active && !duo.active) roadPrompt();
+  if (!fight.active && !duo.active && !Grove.active) roadPrompt();
   $("rune").textContent = save.rune ? "◇ " + save.rune : "";
   if (save.win && !save.rune) $("goal").textContent = "Visite Iara na praça para obter sua runa";
   if (save.guardians && save.rune && !fight.active && !duo.active) {
@@ -1476,8 +1498,10 @@ function ui() {
   }
   $("pending").hidden=true;
   $("bossPanel").hidden = $("boss").hidden = true;
+  $("voyage").hidden=!Paths.access(save)||Grove.active||fight.active||duo.active||hero.p.x>=6||!!save.pending;
   gate.visible = gateReady();
-  if (fight.state==="gallery" && fight.active) galleryHud();
+  if(Grove.active)Grove.hud();
+  else if (fight.state==="gallery" && fight.active) galleryHud();
   else if (fight.active) { fight.signature=null; bossHud(); }
   bench.visible=save.rescued && !duo.active && !fight.active;
   apron.visible=save.contract;
@@ -1507,7 +1531,7 @@ function start(reset) {
   }
   hero.hp = 100;
   hero.p.set(0, 0, 0);
-  equipVisual();
+  equipVisual();Arts.apply();
   if (save.win) spawnMarsh();
   running = true;
   $("menu").hidden = true;
@@ -1539,6 +1563,7 @@ function clear() {
   $("nub").style.transform = "";
 }
 $("home").onclick = () => {
+  if(Grove.active)return Grove.leave();
   if (lockRun()) return leaveLock();
   if (duo.active) {
     sendPacket(["quit"]);
@@ -1552,6 +1577,7 @@ $("home").onclick = () => {
     exitChamber("");
   }
   running = false;
+  Arts.menu();Arts.reset();
   $("menu").hidden = false;
   $("hud").hidden = true;
   hero.p.set(0, 0, 0);
@@ -1582,6 +1608,7 @@ function nearWorkshop() {
   return save.rescued && d <= 2.5 && (save.win || !save.rune || d < hero.p.distanceTo(bell.position));
 }
 function ring() {
+  if(Grove.active)return Grove.action();
   if (lockRun()) return lockUse();
   if (duo.active) return;
   if (fight.active) return chamberAction();
@@ -1642,6 +1669,7 @@ onkeydown = (e) => {
   keys[e.code] = true;
   if (e.key === "Shift") dodge();
   if (e.code === "KeyE") ring();
+  if (e.code === "KeyF") Arts.use();
   if (e.code === "KeyQ") heal();
   if (e.code === "KeyR") $("rotate").click();
   if (e.code === "Escape") $("home").click();
@@ -1701,6 +1729,7 @@ renderer.domElement.onpointerdown = (e) => {
   }
 };
 function valid(x, z, actor) {
+  if(Grove.active)return Grove.valid(x,z);
   if (fight.active && (fight.state==="gallery" || (lockRun() && actor.zone==="gallery"))) return Math.abs(x-galleryX)<9.35 && Math.abs(z)<2.58;
   if (fight.active) return Math.hypot(x-centerX,z)<7.5 && !pillarAt(x,z);
   if(gateReady() && x>29 && z>5.15) return Varzea.valid(x,z);
@@ -1735,7 +1764,28 @@ const arrow = group();
 part(arrow,fire,0,.07,0,.2,.31,.2,gem);
 part(arrow,fire,0,.49,0,.117,.22,.117,cone);
 arrow.rotation.z = Math.PI;
+function hitSolo(m,factor=1,bonus=0) {
+  const previous=m.hp,p=hero.p;
+  const rear=m===guardian && fight.exposed>0 &&
+    (p.x-m.p.x)*Math.sin(m.root.rotation.y)+(p.z-m.p.z)*Math.cos(m.root.rotation.y)<0;
+  const attack=equipment(save.weapon)[2]+(level()-1)*2+Arts.extra(hero);
+  m.hp-=Math.floor(attack*factor*(rear?1.25:1)*(m.widow&&m.exposed?1.45:1))+bonus;
+  if(factor===1){
+    Arts.gain(hero);Arts.shot(m);runeHit(m);
+  }
+  showDamage(m,previous-m.hp);
+  if(m.bar)m.bar.scale.x=1.15*Math.max(0,m.hp)/m.life;
+  m.body.rotation.x=-.45;
+  if(m.hp<=0&&m!==guardian){
+    if(Grove.active)Grove.defeat(m);
+    else defeatFoe(m);
+    return true;
+  }
+  return false;
+}
 function tick(dt, t) {
+  hero.ward=Math.max(0,hero.ward-dt);
+  const targets=Grove.active?Grove.targets():fight.active?[guardian]:mobs;
   timer -= dt;
   if (timer < 0 && $("msg").textContent) $("msg").textContent = "";
   let x = stick[0] + +!!keys.KeyD - +!!keys.KeyA,
@@ -1759,7 +1809,7 @@ function tick(dt, t) {
     if (p.distanceTo(target) < 0.12) target = null;
     else if (!(
       attackPressed() &&
-      mobs.some((m) => m.hp > 0 && m.p.distanceTo(p) < 2.25)
+      targets.some((m) => m.hp > 0 && m.p.distanceTo(p) < 2.25)
     ))
       move(hero, target.x - p.x, target.z - p.z, dt * 5, t);
   }
@@ -1768,21 +1818,13 @@ function tick(dt, t) {
   if (!trail.visible && attackPressed() && cool <= 0) {
     buffer=0;
     cool = 0.42;
-    const [m]=nearest(hero,mobs);
-    if (m && m.p.distanceTo(p) < 2.75) {
-      hero.root.rotation.y = Math.atan2(m.p.x - p.x, m.p.z - p.z);
-      const previousHealth=m.hp;
-      const rear = m === guardian && fight.exposed > 0 &&
-        (p.x-m.p.x)*Math.sin(m.root.rotation.y)+(p.z-m.p.z)*Math.cos(m.root.rotation.y)<0;
-      m.hp -= Math.floor((equipment(save.weapon)[2] + (level() - 1) * 2) * (rear ? 1.25 : 1));
-      runeHit(m);
-      showDamage(m,previousHealth-m.hp);
-      if (m.bar)
-        m.bar.scale.x = (1.15 * Math.max(0, m.hp)) / (m.side!==undefined?Varzea.foes[m.side].hp:m.id===undefined?60:encounters[m.id][3]);
-      m.body.rotation.x = -0.45;
-      if (m.hp <= 0 && m !== guardian) return defeatFoe(m);
+    const [m,d]=nearest(hero,targets);
+    if (m && d<Arts.reach(hero)) {
+      hero.root.rotation.y=Math.atan2(m.p.x-p.x,m.p.z-p.z);
+      if(hitSolo(m))return;
     }
   }
+  if(Grove.active)return Grove.tick(dt,t);
   if (fight.active) return chamberTick(dt,t);
   respawn(dt);
   for (let m of mobs) {
@@ -1805,9 +1847,9 @@ function tick(dt, t) {
     if (strike) {
       m.cd = 0.75;
       m.arm.rotation.x = -1;
-      if (trail.visible || dist >= (side?.r??1.65)) continue;
+      if (hero.ward>0 || trail.visible || dist >= (side?.r??1.65)) continue;
       hero.hp -=
-        (side?.damage??(m.id === 4 ? 20 : m.id >= 2 ? 13 : 8)) - gear[save.armor || 4][2];
+        Math.max(1,(side?.damage??(m.id === 4 ? 20 : m.id >= 2 ? 13 : 8)) - gear[save.armor || 4][2]-Arts.defense(hero));
 
       if (hero.hp <= 0) {
         hero.hp = 100;
@@ -2002,7 +2044,7 @@ function pillarAt(x,z) {
   return columns.find(g => g.visible && Math.hypot(x-centerX-g.position.x,z-g.position.z)<0.92);
 }
 function gateReady() {
-  return save.win && save.fallen.length===5 && !duo.active && !fight.active;
+  return save.win && save.fallen.length===5 && !duo.active && !fight.active && !Grove.active;
 }
 function bossWait(){
   const seconds=Math.ceil((save.hunt.until[11]-Date.now())/1000);
@@ -2012,6 +2054,7 @@ function byGate() {
   return gateReady() && (hero.p.distanceTo(gate.position)<3 || hero.p.distanceTo(bell.position)<3.5);
 }
 function resetMotion() {
+  Arts.reset();
   clear();
   dash = recovery = runeWait = hits = cool = 0;
   victim = null;
@@ -2240,8 +2283,8 @@ function animateJets(clock,t) {
 }
 
 function hurtHero(damage) {
-  if (fight.shield>0 || (damage!==5 && trail.visible)) return;
-  hero.hp -= damage===5 ? damage : damage-gear[save.armor||4][2];
+  if (fight.shield>0 || hero.ward>0 || (damage!==5 && trail.visible)) return;
+  hero.hp -= damage===5 ? damage : damage-gear[save.armor||4][2]-Arts.defense(hero);
   if (hero.hp<=0) {
     if (!fight.revive) return exitChamber("A eclusa se fechou. Tente novamente junto ao sino.");
     fight.revive=false;
@@ -2501,11 +2544,13 @@ function frame(ms) {
   else if (running && !document.querySelector("dialog[open]")) tick(dt, t);
   else arrow.visible = false;
   buffer=Math.max(0,buffer-dt);
+  Arts.frame(dt);
   visualSignals(dt);
   const inGallery=lockRun()?gallery.visible:fight.active && fight.state==="gallery";
   let aspect = innerWidth / innerHeight,
     h = inGallery ? Math.max(5.9,5.2/aspect) : fight.active ? Math.max(8.8, 8.8 / aspect) : running ? Math.max(5.75, 4.8 / aspect) : Math.max(4.55, 3.75 / aspect);
-  if (running && !fight.active) h*=options.zoom;
+  if(Grove.arena)h=Math.max(8.9,8.9/aspect);
+  else if (running && !fight.active) h*=options.zoom;
   cam.left = -h * aspect;
   cam.right = h * aspect;
   cam.top = h;
@@ -2514,7 +2559,8 @@ function frame(ms) {
   const center = running
     ? viewCenter.copy(hero.p)
     : viewCenter.set(aspect > 1 ? -6.1 : -2, aspect > 1 ? 1.65 : -.9, 0);
-  if (inGallery) {
+  if(Grove.arena)center.set(Grove.center,.25,0);
+  else if (inGallery) {
     center.set(lockRun()?lockView().p.x:hero.p.x,0.55,0);
     if (aspect>1.7 && Math.abs(Math.cos(angle))>.95) center.x=galleryX;
   } else if (fight.active) center.set(centerX, 0.25, 0);
@@ -2533,12 +2579,12 @@ function frame(ms) {
   particles.arena.value=Number(fight.active);
   heroRing.visible=running && hero.root.visible;
   const swing=duo.active ? hero.cd : cool;
-  arc.visible=running && hero.root.visible && !reduced.matches && swing>.18 && !trail.visible;
+  arc.visible=running && !hero.role && hero.root.visible && !reduced.matches && swing>.18 && !trail.visible;
   if (arc.visible) {
     arc.rotation.y=(swing-.18)*4-.37;
     arc.material.opacity=Math.min(.74,(swing-.18)*3.4);
   }
-  for(const m of duo.active ? duo.foes : mobs) {
+  for(const m of Grove.active?Grove.targets():duo.active ? duo.foes : mobs) {
     if (!m.meter || m.hp<=0) continue;
     m.meter.quaternion.copy(m.root.quaternion).invert().multiply(cam.quaternion);
     m.bar.position.x=(m.bar.scale.x-1.15)*.5;
@@ -2586,10 +2632,10 @@ $("bridgeTrip").onclick=()=>selectTrip("bridge");
 $("lockTrip").onclick=()=>selectTrip("lock");
 function loadout() {
   return [save.weapon,save.armor,level(),["","Impacto","Recuperação"].indexOf(save.rune),
-    +save.tempered,save.potions,+hasRoad(),+save.memory];
+    +save.tempered,save.potions,+hasRoad(),+save.memory,save.path.role,save.path.specs[save.path.role],save.path.relic];
 }
 function validKit(v) {
-  return numbers(v,8,100000) && v.every(n=>Number.isInteger(n)&&n>=0) &&
+  return numbers(v,11,100000) && (!v[10]||v[6]) && v[8]<=3 && v[9]<=2 && v[10]<=2 && v.every(n=>Number.isInteger(n)&&n>=0) &&
     v[0]<=3 && [0,4,5,6,7,8,9,10].includes(v[1]) && v[2]>=1 && v[2]<=4 && v[3]<=2 &&
     v[4]<=1 && v[6]<=1 && v[7]<=1 && (!v[4] || v[6]) && (!v[7] || v[6]);
 }
@@ -2628,6 +2674,7 @@ function beginDuo(l) {
   for (const m of mobs) m.root.visible=false;
   duo.players=l.kits.map((kit,i)=>{
     const a=i===l.index?hero:actor();
+    Arts.dress(a,kit[8],kit[9],kit[10]);
     a.teamSlot=i;
     a.gone=false;
     a.fallen=0;
@@ -2692,6 +2739,7 @@ function leaveDuo(msg) {
   hero.hp = duo.old.hp;
   hero.root.rotation.y = duo.old.heading;
   hero.arm.rotation.y = 0;
+  Arts.apply();
   $("dodge").hidden = $("rune").hidden = false;
   smith.visible = true;
   updateStory();
@@ -2806,8 +2854,9 @@ function simulateDuo(dt, t) {
     if (attack && a.cd === 0) {
       a.cd = 0.42;
       const [m, d] = nearest(a, duo.foes);
-      if (d < 2.75) {
+      if (d < Arts.reach(a)) {
         a.root.rotation.y = Math.atan2(m.p.x - a.p.x, m.p.z - a.p.z);
+        if(a===hero)Arts.shot(m);
         m.hp = Math.max(0, m.hp - 25);
       }
     }
@@ -2952,8 +3001,8 @@ function startLock(l) {
     const [weapon,armor,level,rune,forged,potions,eligible,memory]=kit;
     Object.assign(a,{zone:"fight",hp:100,cd:0,rest:0,shield:0,fallen:0,aid:0,turn:0,
       dash:0,combo:0,charge:0,evade:0,rune,eligible,memory,potions,
-      attack:gear[weapon][2]+(weapon===3&&forged?2:0)+(level-1)*2,
-      defense:gear[armor||4][2],hitWave:[-1,-1],struck:false});
+      attack:gear[weapon][2]+(weapon===3&&forged?2:0)+(level-1)*2+Arts.extra(a),
+      defense:gear[armor||4][2]+Arts.defense(a),hitWave:[-1,-1],struck:false});
     a.px=a.pz=undefined;
     a.rescue=null;
     a.p.set(centerX+(i-(l.size-1)/2)*2,0,5.45);
@@ -2973,7 +3022,7 @@ function raidTarget() {
   return a || hero;
 }
 function lockDamage(a,n) {
-  if (!playing(a) || a.shield>0 || (n!==5 && n!==20 && a.dash>0)) return;
+  if (!playing(a) || a.shield>0 || a.ward>0 || (n!==5 && n!==20 && a.dash>0)) return;
   a.hp=Math.max(0,a.hp-(n===5||n===20?n:n-a.defense));
   if (!a.hp) {
     a.fallen=20;
@@ -3002,7 +3051,9 @@ function resolveFalls(dt) {
 function raidStrike(a) {
   if (a.cd>0 || a.aid || a.turn) return;
   a.cd=.42;
-  if (a.p.distanceTo(bossPos)>=2.75 || guardian.hp<=0) return;
+  if (a.p.distanceTo(bossPos)>=Arts.reach(a) || guardian.hp<=0) return;
+  Arts.gain(a);
+  if(a===hero)Arts.shot(guardian);
   const yaw=guardian.root.rotation.y;
   a.root.rotation.y=Math.atan2(bossPos.x-a.p.x,bossPos.z-a.p.z);
   const rear=fight.exposed>0 && (a.p.x-bossPos.x)*Math.sin(yaw)+(a.p.z-bossPos.z)*Math.cos(yaw)<0;
@@ -3025,7 +3076,7 @@ function raidStrike(a) {
 function raidMove(a,input,dt,t) {
   if (!playing(a)) return;
   const [x,z,attack]=input;
-  for (const k of ["shield","cd","charge","evade"]) a[k]=Math.max(0,a[k]-dt);
+  for (const k of ["shield","cd","charge","evade","ward"]) a[k]=Math.max(0,a[k]-dt);
   if (a.dash>0) {
     move(a,a.dx,a.dz,10*Math.min(dt,a.dash),t);
     a.dash=Math.max(0,a.dash-dt);
@@ -3067,7 +3118,12 @@ function raidValve(dt) {
 function raidAction(a,task,x=0,z=0) {
   if (!playing(a) || duo.terminal || (duo.won&&!duo.ready)) return;
   const b=companion(a);
-  if (task==="potion" && a.hp<100 && a.potions>0) {
+  if(task==="skill" && a.zone==="fight" && !a.turn && !a.aid){
+    Arts.cast(a,[guardian],(b,k,n)=>{
+      const damage=Math.floor(a.attack*k)+n;
+      b.hp=Math.max(0,b.hp-damage);showDamage(b,damage);
+    },duo.players);
+  } else if (task==="potion" && a.hp<100 && a.potions>0) {
     a.hp=Math.min(100,a.hp+45);
     a.potions--;
   } else if (task==="dash" && !a.evade && !a.turn && !a.aid) {
@@ -3234,7 +3290,7 @@ function lockUse() {
 
 // Os comandos discretos e os recibos usam o canal confiável. Posições têm
 // sequência própria e podem pular quadros. Um quadro completo vai a cada 1 s.
-const orders=["use","dash","potion","enter","extract","drop"];
+const orders=["use","dash","potion","enter","extract","drop","skill"];
 const places=["fight","altar","gallery","out","lost"];
 const phases=["hunt","wind","rest","charge","won"];
 const flag=n=>n===0 || n===1;
@@ -3257,14 +3313,14 @@ function postReport() {
 }
 function lockPacket() {
   const player=a=>[places.indexOf(a.zone),a.p.x,a.p.z,a.root.rotation.y,a.hp,a.cd,a.fallen,
-    a.aid,a.turn,a.dash,a.evade,a.potions,a.memory];
+    a.aid,a.turn,a.dash,a.evade,a.potions,a.memory,a.focus,a.ward];
   const boss=[bossPos.x,bossPos.z,guardian.root.rotation.y,guardian.hp,phases.indexOf(fight.state),
     fight.phase,fight.rise,+fight.wet,fight.exposed,fight.time,guardian.arm.rotation.x,
     ...columns.map(c=>+c.visible)];
   return ["state",++duo.sequence,+duo.ready,duo.pathClock,boss,...duo.players.map(player)];
 }
 function validRunner(v,a) {
-  if (!numbers(v,13,100000) || !places[v[0]] || Math.abs(v[2])>8 || !Number.isInteger(v[4]) ||
+  if (!numbers(v,15,100000) || !Number.isInteger(v[13]) || v[13]<0 || v[13]>4 || v[14]<0 || v[14]>3 || !places[v[0]] || Math.abs(v[2])>8 || !Number.isInteger(v[4]) ||
       v[4]<0 || v[4]>100 || !Number.isInteger(v[11]) || v[11]<0 || v[11]>a.potions ||
       !flag(v[12]) || v[12]<a.memory || (v[12] && !a.eligible)) return false;
   if (!v.slice(5,11).every(n=>n>=0&&n<=20)) return false;
@@ -3310,13 +3366,13 @@ function acceptLock(data) {
   columns.forEach((g,i)=>g.visible=!!boss[11+i]);
   runners.forEach((v,i)=>{
     const a=duo.players[i];
-    const [place,px,pz,y,life,cd,fallen,aid,turn,dash,evade,potions,memory]=v;
+    const [place,px,pz,y,life,cd,fallen,aid,turn,dash,evade,potions,memory,focus,ward]=v;
     const zone=places[place];
     if (zone!==a.zone || Math.hypot(px-a.p.x,pz-a.p.z)>2.2) {
       a.p.set(px,0,pz);
       if (a===hero) target=null;
     }
-    Object.assign(a,{zone,hp:life,cd,fallen,aid,turn,dash,evade,potions,memory,px,pz});
+    Object.assign(a,{zone,hp:life,cd,fallen,aid,turn,dash,evade,potions,memory,focus,ward,px,pz});
     a.root.rotation.y=y;
   });
   raidSave();
@@ -3627,6 +3683,9 @@ function visualSignals(dt) {
   const f=fight;
   if (running && hero.hp<oldHealth) buzz(30);
   oldHealth=hero.hp;
+  if(Grove.active)return Grove.signal();
+  if(running && Paths.access(save) && !duo.active && !fight.active)
+    $("voyage").hidden=hero.p.x>=6||!!save.pending;
   if (!fight.active && running && !duo.active && !save.rescued) {
     if (hero.p.x>6 && lockSignal<0) {
       lockSignal=0;
@@ -3735,7 +3794,8 @@ function openAtlas() {
   if($("bag").open) $("bag").close();
   const p=campaignProgress();
   $("atlasProgress").textContent="Nível "+p.level+" / 100 · "+p.xp.toLocaleString("pt-BR")+" XP acumulados";
-  $("atlasPoints").textContent=p.talentPoints+" pontos conquistados · distribuição será liberada na etapa de classes.";
+  $("atlasPoints").textContent=Paths.roles[save.path.role].name+" · "+p.talentPoints+" pontos acumulados · "+(p.level<30?"Especializações no nível 30":"Especializações disponíveis em Vigília");
+  $("atlasTrip").hidden=Grove.active||!Paths.access(save)||!!save.pending||saveReadError||(running&&hero.p.x>=6);
   $("atlasStatus").textContent=saveReadError?"A gravação não pôde ser lida. Exporte o original ou restaure um backup válido.":"";
   $("atlasImport").disabled=running;
   $("atlasFile").disabled=running;
@@ -3773,7 +3833,7 @@ $("atlasFile").onchange=async e=>{
     if(file.size>256*1024) throw Error("Arquivo de gravação muito grande.");
     const next=SinosCampaign.decode(await file.text(),fresh());
     if(running || duo.active || link) throw Error("Volte ao menu antes de restaurar.");
-    if(!confirm("Restaurar Ferrante — nível "+SinosCampaign.progression(next).level+"? O progresso atual será substituído; uma cópia será preservada neste navegador.")) return;
+    if(!confirm("Restaurar "+Paths.roles[next.path.role].name+" — nível "+SinosCampaign.progression(next).level+"? O progresso atual será substituído; uma cópia será preservada neste navegador.")) return;
     const raw=localStorage.getItem(key);
     if(raw!==lastSaved) throw Error("Outra aba modificou o progresso. Recarregue antes de restaurar.");
     if(raw!==null) localStorage.setItem(key+".antes-restauracao",raw);
@@ -3933,3 +3993,5 @@ function caveUpdate(dt){
 }
 
 Room.init();
+Arts.init();
+Grove.init();
