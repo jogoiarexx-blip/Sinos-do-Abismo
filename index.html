@@ -480,6 +480,26 @@
     #sellBag,#sellTown,#townOne,#townThree,#townRest {display:block;width:100%;text-align:left}
     #huntList {white-space:pre-line}
     #saleNote,#townStatus {color:var(--mint)}
+    .crew {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}
+    #partySize {font:600 14px Arial;color:var(--ivory);background:#0c1a2a;padding:9px 12px;
+      border:1px solid #967543;border-radius:5px;min-height:40px}
+    #seatPreview,#seatTime {font:600 13px Arial;color:var(--gold);letter-spacing:.4px}
+    #netStatus {position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);
+      background:#07192ef0;border:1px solid var(--gold);color:var(--gold);padding:12px;text-align:center}
+    #room #out,#room #incoming {margin:6px 0}
+    #room #status {font-weight:600}
+    #hud.inGroup #ally {display:flex;flex-wrap:wrap;gap:4px 9px;line-height:1.2}
+    #hud.inGroup #ally span {white-space:nowrap;font-variant-numeric:tabular-nums}
+    #hud.inGroup #xp,#hud.inGroup #xpTrack {display:none}
+    #hud.inGroup #meterText {top:calc(var(--gap) + 126px)}
+    @media(max-height:480px){
+      #room .crew {margin:5px 0}
+      #partySize {padding:6px 9px;min-height:34px}
+      #outbox,#inbox {display:flex;align-items:center;gap:6px}
+      #outbox button,#inbox button {min-width:118px}
+      #room #out,#room #incoming {height:48px}
+      #hud.inGroup #ally {gap:3px 6px;font-size:10px}
+    }
   </style>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>
@@ -550,7 +570,7 @@
       <h1>Sinos <span>do</span> Abismo</h1>
       <p>A maré trouxe os mortos de volta.<br>Liberte Iara e desperte o sino.</p>
       <button id="play"><svg aria-hidden="true"><use href="#swords"/></svg>Entrar em Vigília</button>
-      <button id="party"><svg aria-hidden="true"><use href="#team"/></svg>Jogar em dupla</button>
+      <button id="party"><svg aria-hidden="true"><use href="#team"/></svg>Jogar em grupo</button>
       <button id="reset" hidden>Novo jogo</button>
       <p id="graphicsError" role="alert" hidden>O navegador não conseguiu abrir o desenho em 3D ou 2D. Ative a aceleração gráfica e recarregue o jogo.</p>
     </div>
@@ -571,6 +591,7 @@
         <progress id="reviveBar" max="3" value="0" aria-label="Progresso da reanimação" hidden></progress>
       </div>
     </article>
+    <div id="netStatus" role="status" hidden></div>
     <div id="meterText" hidden></div>
     <div id="townLabels" aria-hidden="true"></div>
     <article id="quest">
@@ -597,7 +618,7 @@
     <div id="pad"><div id="nub"></div></div>
     <div id="hint">WASD ou clique · I mochila · R girar · P ajustes</div>
     <nav id="tools" aria-label="Opções">
-      <button id="group" title="Dupla" aria-label="Dupla"><svg aria-hidden="true"><use href="#team"/></svg><span>Dupla</span></button>
+      <button id="group" title="Grupo" aria-label="Grupo"><svg aria-hidden="true"><use href="#team"/></svg><span>Grupo</span></button>
       <button id="openBag" title="Mochila (I)" aria-label="Mochila"><svg aria-hidden="true"><use href="#bagIcon"/></svg><span>Mochila</span></button>
       <button id="rotate" title="Girar câmera (R)" aria-label="Girar câmera"><svg aria-hidden="true"><use href="#turn"/></svg><span>Girar</span></button>
       <button id="home" title="Menu (Esc)"><svg aria-hidden="true"><use href="#menuIcon"/></svg><span id="homeText">Menu</span></button>
@@ -711,13 +732,22 @@
 
   <dialog id="room" aria-labelledby="roomName">
     <button id="cancelRoom">Fechar</button
-    ><small>COOPERATIVO · 2 JOGADORES</small>
-    <h2 id="roomName">Expedição em dupla</h2>
+    ><small>COOPERATIVO · 2 A 4 JOGADORES</small>
+    <h2 id="roomName">Expedição em grupo</h2>
     <div id="choices">
       <div class="routes" role="group" aria-label="Escolha a atividade para hospedar">
         <button id="bridgeTrip" aria-pressed="true">A guarda da ponte</button>
         <button id="lockTrip" aria-pressed="false">Eclusa</button>
       </div>
+      <div class="crew">
+        <label for="partySize">Tamanho do grupo</label>
+        <select id="partySize">
+          <option value="2">2 jogadores</option>
+          <option value="3">3 jogadores</option>
+          <option value="4">4 jogadores</option>
+        </select>
+      </div>
+      <div id="seatPreview"></div>
       <p id="tripDesc"></p>
       <div class="receipt" id="eligible"></div>
       <div class="routes">
@@ -727,6 +757,12 @@
       <p><label><input type="checkbox" id="stun" checked /> Usar STUN do Google para tentar conexão pela internet</label></p>
     </div>
     <div id="joinNotice" class="receipt" hidden></div>
+    <div id="waitingRoom" class="receipt" hidden></div>
+    <div id="reconnectTools" hidden>
+      <p id="seatTime"></p>
+      <button id="retrySeat">Gerar outro convite</button>
+      <button id="skipSeat">Liberar vaga</button>
+    </div>
     <p id="status" role="status"></p>
     <div id="outbox" hidden>
       <textarea
@@ -746,9 +782,7 @@
       ><button id="applyCode">Conectar</button>
     </div>
     <p>
-      Envie os códigos somente ao seu amigo. Eles podem conter endereços de rede
-      e expiram em 5 minutos. Se a rede bloquear a conexão direta, tente outra
-      rede ou volte ao solo.
+      Cada vaga tem um convite privado. Os códigos expiram em até 5 minutos e podem conter endereços de rede. Se a conexão cair, o anfitrião pode reservar a vaga por 90 segundos.
     </p>
   </dialog>
   <dialog id="town" aria-labelledby="townTitle">
@@ -778,5 +812,7 @@
   <script src="src/campaign.js?v=3"></script>
   <script src="src/render-resources.js?v=1"></script>
   <script src="src/vigilia.js?v=2"></script>
-  <script src="game.js?v=14"></script>
+  <script src="src/party.js?v=1"></script>
+  <script src="src/room.js?v=1"></script>
+  <script src="game.js?v=15"></script>
 </html>
