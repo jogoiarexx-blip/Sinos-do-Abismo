@@ -32,7 +32,7 @@ function startRenderer() {
 }
 
 // Sem WebGL, projetar o mesmo mundo no plano do chão. A câmera, as áreas
-// de dano, o toque, a partida em dupla e o progresso continuam compartilhados.
+// de dano, o toque, a partida em grupo e o progresso continuam compartilhados.
 function paintVigil(canvas,c) {
   let ratio=1,tile,unit,seaPaint;
   const projection=new T.Matrix4(), brass="#edb35c",light="#ffe8a5",foam="#63f6e1",night="#0b1929";
@@ -211,7 +211,7 @@ function paintVigil(canvas,c) {
   }
   function knight(a,who) {
     const {x,z}=a.p,boss=who==="boss",foe=who==="foe",hostile=foe||boss;
-    const cape=hostile?"#0f535c":who==="ally"?"#256599":"#b72f33",trim=hostile?foam:brass;
+    const cape=hostile?"#0f535c":who==="ally"?SinosParty.colors[a.teamSlot]:"#b72f33",trim=hostile?foam:duo.active?SinosParty.colors[a.teamSlot]:brass;
     if(foe && a.wind>0) disc(x,z,Varzea.foes[a.side]?.r??1.65,"#ff422477","#ffa066");
     disc(x,z,boss?1.46:.69,"#06121e99",hostile?null:trim);
     upright(x,z,boss?1.72:foe?.92:1);
@@ -261,7 +261,7 @@ function paintVigil(canvas,c) {
       road();
       for(const a of duo.active?duo.foes:mobs) if(a.hp>0 && a.root.visible) knight(a,"foe");
     }
-    if(duo.active && duo.friend?.root.visible) knight(duo.friend,"ally");
+    if(duo.active) for(const a of duo.allies)if(a.root.visible)knight(a,"ally");
     if(hero.root.visible) knight(hero,"hero");
     if(arrow.visible) {
       upright(arrow.position.x,arrow.position.z);
@@ -1541,6 +1541,7 @@ function clear() {
 $("home").onclick = () => {
   if (lockRun()) return leaveLock();
   if (duo.active) {
+    sendPacket(["quit"]);
     leaveDuo("Você voltou ao modo solo.");
     return;
   }
@@ -2551,13 +2552,11 @@ function frame(ms) {
 }
 requestAnimationFrame(frame);
 
-// CP03. One browser simulates the expedition. The other sends controls only.
-const duo = { active: false },
-  protocol = "SDA4",
-  hint = $("hint").textContent;
-let link = null;
-// CP04D · O convite identifica a atividade e leva somente atributos de combate.
-let activity="bridge";
+// CP05. A ordem dos jogadores é fixa, mesmo durante uma reconexão.
+// O índice zero pertence ao anfitrião. A campanha solo permanece em memória.
+const duo={active:false},hint=$("hint").textContent;
+let link=null,activity="bridge";
+const sendPacket=Room.send;
 const lockRun=()=>duo.active && duo.mode==="lock";
 const hasRoad=()=>save.win && save.fallen.length===5 && [0,1,2,3,4].every(i=>save.fallen.includes(i));
 const available=()=>hasRoad() && !!save.rune && !save.pending && !bossWait();
@@ -2570,12 +2569,14 @@ function joinTerms() {
 function selectTrip(mode) {
   activity=mode;
   const lock=mode==="lock";
-  $("roomName").textContent="Expedição em dupla";
+  const size=Number($("partySize").value);
+  $("roomName").textContent="Expedição em grupo";
+  $("seatPreview").textContent="Várzea · "+(lock?"Nível 4+":"Nível 1+")+" · "+size+" jogadores";
   $("bridgeTrip").setAttribute("aria-pressed",String(!lock));
   $("lockTrip").setAttribute("aria-pressed",String(lock));
   $("host").disabled=lock && !available();
   $("tripDesc").textContent=lock ?
-    "Guardião · 9.900 PV. Usem armas, poções e runas da campanha. Se o aliado cair, você tem 20 s para reanimá-lo. Fique perto por 3 s. Cada um extrai no altar." :
+    "Guardião · "+SinosParty.life(size).toLocaleString("pt-BR")+" PV. Usem armas, poções e runas da campanha. Se o aliado cair, você tem 20 s para reanimá-lo. Fique perto por 3 s. Cada um extrai no altar." :
     "Derrotem três sentinelas. Cada baixa rende 30 XP e 25 moedas por jogador. O equipamento da campanha fica guardado.";
   $("eligible").textContent=!lock ? "Ponte aberta a todos. Com convite, a atividade é definida pelo anfitrião." :
     save.pending ? "Extraia ou abandone o fragmento pendente em Vigília antes de entrar na Eclusa." :
@@ -2596,39 +2597,6 @@ function validKit(v) {
 function statusText(s) {
   $("status").textContent = s;
 }
-function disposeLink() {
-  const old = link;
-  link = null;
-  if (!old) return;
-  clearTimeout(old.expiry);
-  clearInterval(old.watch);
-  old.motion?.close();
-  old.dc?.close();
-  old.pc.close();
-}
-function resetRoom(msg = "Escolham quem vai hospedar a sala.") {
-  disposeLink();
-  $("choices").hidden = false;
-  $("joinNotice").hidden=true;
-  selectTrip(activity);
-  $("inbox").hidden = $("outbox").hidden = true;
-  $("incoming").value = $("out").value = "";
-  $("applyCode").disabled = false;
-  $("copyCode").textContent = "Copiar código";
-  statusText(msg);
-}
-$("party").onclick = $("group").onclick = () => {
-  if(saveReadError) return openAtlas();
-  clear();
-  activity=available()?"lock":"bridge";
-  resetRoom();
-  $("room").showModal();
-  $("room").scrollTop=0;
-};
-$("cancelRoom").onclick = () => $("room").close();
-$("room").onclose = () => {
-  if (!duo.active) disposeLink();
-};
 $("copyCode").onclick = async () => {
   $("out").select();
   try {
@@ -2638,195 +2606,6 @@ $("copyCode").onclick = async () => {
     statusText("Selecione o código acima e use a opção Copiar do navegador.");
   }
 };
-function failLink(l, msg) {
-  if (l !== link) return;
-  if (duo.active) leaveDuo(msg);
-  else resetRoom(msg);
-}
-function createLink(host) {
-  if (!window.RTCPeerConnection) {
-    statusText("Este navegador não oferece WebRTC. Use o modo solo.");
-    return;
-  }
-  const pc = new RTCPeerConnection({
-    iceServers: $("stun").checked
-      ? [{ urls: "stun:stun.l.google.com:19302" }]
-      : [],
-  });
-  const l = (link = {
-    pc,
-    host,
-    mode:activity,
-    nonce: Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"),
-    expires: Date.now() + 300000,
-  });
-  $("choices").hidden = true;
-  $("roomName").textContent=host?tripName(l.mode):"Entrar com convite";
-  $("joinNotice").hidden=host;
-  $("joinNotice").textContent="Se o convite for para a Eclusa, você usará seu equipamento e suas poções.";
-  l.expiry = setTimeout(
-    () => failLink(l, "Convite expirado. Gere outro código."),
-    300000,
-  );
-  pc.onconnectionstatechange = () => {
-    if (pc.connectionState === "failed")
-      failLink(l, "Não foi possível manter a conexão direta.");
-  };
-  return l;
-}
-async function makeCode(l) {
-  const pc = l.pc;
-  await pc.setLocalDescription(
-    l.host ? await pc.createOffer() : await pc.createAnswer(),
-  );
-  if (pc.iceGatheringState !== "complete")
-    await new Promise((resolve) => {
-      const finish = () => {
-        clearTimeout(timeout);
-        pc.removeEventListener("icegatheringstatechange", change);
-        resolve();
-      };
-      const change = () => {
-        if (pc.iceGatheringState === "complete") finish();
-      };
-      const timeout = setTimeout(finish, 8500);
-      pc.addEventListener("icegatheringstatechange", change);
-    });
-  if (l !== link || duo.active) return;
-  const { type, sdp } = pc.localDescription;
-  if (!sdp.includes("a=candidate:"))
-    return failLink(
-      l,
-      "Nenhuma rota de rede disponível. Confira a conexão, ative STUN ou volte ao solo.",
-    );
-  $("out").value =
-    protocol +
-    "." +
-    btoa(JSON.stringify({type,sdp,nonce:l.nonce,expires:l.expires,mode:l.mode,kit:l.mode==="lock"?loadout():null}));
-  $("outbox").hidden = false;
-  $("inbox").hidden = !l.host;
-  $("incoming").placeholder = "Cole a resposta do amigo";
-  $("applyCode").textContent = "Confirmar resposta";
-  statusText(
-    l.host
-      ? "1. Envie o convite ao amigo. 2. Cole a resposta dele no último campo."
-      : "Envie sua resposta ao anfitrião e mantenha esta tela aberta.",
-  );
-}
-$("host").onclick = async () => {
-  if (activity==="lock" && !available()) return;
-  const l = createLink(true);
-  if (!l) return;
-  statusText("Preparando convite…");
-  try {
-    bindChannel(l, l.pc.createDataChannel(protocol));
-    if (l.mode==="lock") bindMotion(l,l.pc.createDataChannel(protocol+"-pos",{ordered:false,maxRetransmits:0}));
-    await makeCode(l);
-  } catch {
-    failLink(l, "Falha ao criar convite. Confira a rede e tente novamente.");
-  }
-};
-$("join").onclick = () => {
-  const l = createLink(false);
-  if (!l) return;
-  l.pc.ondatachannel = (e) => {
-    if (l.mode==="lock" && !l.motion && e.channel.label===protocol+"-pos") return bindMotion(l,e.channel);
-    if (l.dc || e.channel.label !== protocol) {
-      e.channel.close();
-      return;
-    }
-    bindChannel(l, e.channel);
-  };
-  $("inbox").hidden = false;
-  $("incoming").placeholder = "Cole o convite do anfitrião";
-  $("applyCode").textContent = "Gerar resposta";
-  statusText("Cole o convite recebido e devolva o código de resposta.");
-};
-$("applyCode").onclick = async () => {
-  const l = link;
-  if (!l || duo.active) return;
-  let data;
-  try {
-    const raw = $("incoming").value.replace(/\s/g, "");
-    if (raw.length>16000 || !raw.startsWith(protocol + ".")) throw Error();
-    data = JSON.parse(atob(raw.slice(protocol.length + 1)));
-    if (
-      data.type !== (l.host ? "answer" : "offer") ||
-      typeof data.sdp !== "string" ||
-      typeof data.nonce !== "string" || !/^\d{1,10}(-\d{1,10}){3}$/.test(data.nonce) ||
-      !["bridge","lock"].includes(data.mode) || (l.host && l.mode!==data.mode) ||
-      (data.mode==="lock" && (!validKit(data.kit) || (!l.host && !data.kit[6]))) ||
-      (l.host && data.nonce !== l.nonce) ||
-      !data.sdp.includes("m=application") ||
-      data.sdp.match(/^m=(?!application)/m) ||
-      !Number.isFinite(data.expires) ||
-      data.expires < Date.now() ||
-      data.expires > Date.now() + 320000
-    )
-      throw Error();
-  } catch {
-    statusText(
-      "Código inválido, expirado ou de outra versão. Confira e cole novamente.",
-    );
-    return;
-  }
-  if (data.mode==="lock") {
-    if(bossWait())return statusText(bossWait());
-    if (save.pending) return statusText("Há um fragmento pendente. Volte ao altar em Vigília antes de entrar na Eclusa.");
-    if (!l.host && !confirm("Eclusa em dupla · Guardião com 9.900 PV. Você usará seu equipamento e suas poções. "+joinTerms()+" Entrar?")) return;
-    l.peerKit=data.kit;
-  }
-  l.mode=data.mode;
-  $("roomName").textContent=tripName(data.mode);
-  $("joinNotice").hidden=true;
-  $("applyCode").disabled = true;
-  statusText("Conectando…");
-  try {
-    await l.pc.setRemoteDescription({ type: data.type, sdp: data.sdp });
-    if (l !== link) return;
-    if (!l.host) {
-      l.nonce = data.nonce;
-      l.expires = data.expires;
-      await makeCode(l);
-    } else if (!duo.active) {
-      clearTimeout(l.expiry);
-      l.expiry = setTimeout(
-        () =>
-          failLink(
-            l,
-            "Sem conexão em 30 segundos. Tente inverter o anfitrião.",
-          ),
-        30000,
-      );
-    }
-  } catch {
-    failLink(l, "Não foi possível abrir esta sala. Gere um novo convite.");
-  }
-};
-function sendPacket(packet,fast=false) {
-  const dc = fast && link?.motion?.readyState==="open" ? link.motion : link?.dc;
-  if (dc?.readyState === "open" && dc.bufferedAmount < 32768) {
-    const data=JSON.stringify(packet);
-    sample.bytes+=data.length;
-    dc.send(data);
-  }
-}
-function bindChannel(l, dc) {
-  l.dc = dc;
-  dc.onclose = () => failLink(l, "Conexão encerrada. Você voltou ao solo.");
-  dc.onerror = () => failLink(l, "Falha no canal da dupla.");
-  dc.onopen = () => {
-    if (l !== link) return;
-    clearTimeout(l.expiry);
-    l.last = performance.now();
-    l.watch = setInterval(() => {
-      if (performance.now() - l.last > 30000)
-        failLink(l, "A dupla ficou sem conexão.");
-    }, 2000);
-    beginDuo(l);
-  };
-  dc.onmessage=e=>readPacket(l,e);
-}
 function numbers(a, len, max) {
   return (
     Array.isArray(a) &&
@@ -2836,37 +2615,43 @@ function numbers(a, len, max) {
 }
 function beginDuo(l) {
   clear();
-  Object.assign(duo, {
-    active: true,
-    mode:l.mode||"bridge",
-    host: l.host,
-    paid: 0,
-    input: [0, 0, 0, 0],
-    heal: false,
-    remoteHeal: false,
-    elapsed: 0,
-    step: 0,
-    received: null,
+  const ticket=SinosParty.ticket(l.id,l.mode,l.index);
+  Object.assign(duo,{
+    active:true,mode:l.mode,host:l.host,ticket,
+    paid:SinosParty.paid(save.receipts,ticket),persisting:false,lateExit:"",
+    paused:true,connected:false,sequence:0,lastFrame:0,
+    heal:false,elapsed:0,step:0,received:null,slot:l.index,
   });
   $("room").close();
   if (!running) start(false);
-  duo.old = {
-    position: hero.p.clone(),
-    hp: hero.hp,
-    heading: hero.root.rotation.y,
-  };
-  for (const m of mobs) m.root.visible = false;
-  const friend = actor();
-  part(friend.body, "#6affea", 0, 2.55, 0, 0.18, 0.32, 0.18, gem);
-  friend.arm.children[1].material = emerald;
-  duo.friend = friend;
-  duo.players = l.host ? [hero, friend] : [friend, hero];
-  duo.players.forEach((a, i) => {
-    a.p.set(5, 0, i ? 0.75 : -0.75);
-    a.hp = 100;
-    a.cd = a.rest = 0;
-    a.root.rotation.y = Math.PI / 2;
+  duo.old={position:hero.p.clone(),hp:hero.hp,heading:hero.root.rotation.y};
+  for (const m of mobs) m.root.visible=false;
+  duo.players=l.kits.map((kit,i)=>{
+    const a=i===l.index?hero:actor();
+    a.teamSlot=i;
+    a.gone=false;
+    a.fallen=0;
+    a.hp=100;
+    a.cd=a.rest=0;
+    a.p.set(5,0,(i-(l.size-1)/2)*Math.min(1.5,3/(l.size-1)));
+    a.root.rotation.y=Math.PI/2;
+    if(a!==hero) {
+      const color=SinosParty.colors[i];
+      part(a.body,color,0,2.55,0,.18,.32,.18,gem);
+      a.arm.children[1].material=emerald;
+      a.teamRing=part(a.root,color,0,.055,0,.81,1,.81,halo);
+    }
+    return a;
   });
+  duo.allies=duo.players.filter(a=>a!==hero);
+  duo.friend=duo.allies[0];
+  $("hud").classList.add("inGroup");
+  $("ally").replaceChildren(...duo.allies.map(a=>{
+    const item=document.createElement("span");
+    item.style.color=SinosParty.colors[a.teamSlot];
+    a.badge=item;
+    return item;
+  }));
   duo.foes = lockRun() ? [] : [10, 14, 19].map((x, i) => {
     const a = actor(true);
     a.p.set(x, 0, 0);
@@ -2882,22 +2667,26 @@ function beginDuo(l) {
   $("group").hidden = $("openBag").hidden = $("use").hidden = true;
   $("dodge").hidden = $("rune").hidden = true;
   cage.visible = smith.visible = trail.visible = false;
-  $("homeText").textContent = $("home").title = "Sair da dupla";
+  $("homeText").textContent = $("home").title = "Sair";
   $("home").classList.add("exit");
   $("hint").textContent = "WASD ou clique para mover · R para girar";
   $("ally").hidden = false;
   if (lockRun()) return startLock(l);
   duoHud();
-  say("Dupla conectada! Siga a ponte com seu aliado.");
+  say("Grupo conectado · Protejam a ponte.");
 }
 function leaveDuo(msg) {
   if (!duo.active) return;
-  if (lockRun() && duo.persisting) {duo.lateExit=msg;return;}
+  if (duo.persisting) {duo.lateExit=msg;return;}
   const result=lockRun()?lockCleanup():null;
   duo.active = false;
-  disposeLink();
+  Room.dispose();
   clear();
-  scene.remove(duo.friend.root, ...duo.foes.map((a) => a.root));
+  scene.remove(...duo.allies.map(a=>a.root), ...duo.foes.map(a=>a.root));
+  $("hud").classList.remove("inGroup");
+  $("ally").replaceChildren();
+  duo.players=duo.allies=duo.foes=duo.friend=duo.received=hero.rescue=null;
+  duo.paused=false;
   for (const m of mobs) m.root.visible = m.hp > 0;
   hero.p.copy(duo.old.position);
   hero.hp = duo.old.hp;
@@ -2922,6 +2711,14 @@ function leaveDuo(msg) {
     }
   } else say(result==="lost"?"Fim da tentativa. Saque confirmado preservado.":msg);
 }
+function groupBadges() {
+  for(const a of duo.allies){
+    const badge=a.badge;
+    const text="J"+(a.teamSlot+1)+" "+(a.gone?"Saiu":lockRun()&&a.zone==="out"?"✓":
+      lockRun()&&a.zone==="lost"?"Fora":a.fallen?"↓"+Math.ceil(a.fallen)+"s":a.hp+" PV");
+    if(badge.textContent!==text)badge.textContent=text;
+  }
+}
 function duoHud() {
   ui();
   $("use").hidden = true;
@@ -2929,29 +2726,31 @@ function duoHud() {
     duo.paid === 3 ? "PONTE PROTEGIDA" : "A GUARDA DA PONTE";
   $("goal").textContent =
     duo.paid === 3
-      ? "Use Sair da dupla · +90 XP · +75 moedas"
+      ? "Ponte livre · +90 XP · +75 moedas"
       : "Sentinelas · " + duo.paid + "/3";
-  $("ally").textContent =
-    (duo.host ? "Anfitrião" : "Visitante") +
-    " · Aliado " +
-    duo.friend.hp +
-    " PV";
+  groupBadges();
   $("heal").classList.toggle("wait",hero.rest>0);
   $("healText").textContent =
     hero.rest > 0 ? "Cura " + Math.ceil(hero.rest) + "s" : "Curar";
 }
 function rewardDuo() {
-  const count = duo.foes.filter((m) => m.hp <= 0).length;
-  if (count <= duo.paid) return;
-  save.duoKills += count - duo.paid;
-  duo.paid = count;
-  persist();
-  if (duo.host) sendPacket(packState());
-  say(
-    count === 3
-      ? "Ponte protegida! Recompensas na sua campanha."
-      : "+30 XP · +25 moedas para cada jogador",
-  );
+  if(duo.persisting)return;
+  const count=duo.foes.filter(m=>m.hp<=0).length;
+  if(count<=duo.paid)return;
+  const patch=SinosParty.award(save,duo.ticket,count);
+  if(!patch)return;
+  duo.persisting=true;
+  commitProgress(patch,()=>{
+    duo.paid=count;
+    duo.persisting=false;
+    if(duo.lateExit)return leaveDuo(duo.lateExit);
+    if(duo.host)sendPacket(bridgePacket());
+    say(count===3?"Ponte protegida! Recompensas salvas.":"+30 XP · +25 moedas para cada jogador");
+  });
+}
+const idleInput=[0,0,0,0];
+function remoteInput(p) {
+  return p?.input && performance.now()-p.inputAt<600 ? p.input : idleInput;
 }
 function controls() {
   const x = stick[0] + Number(!!keys.KeyD) - Number(!!keys.KeyA),
@@ -2980,7 +2779,7 @@ function nearest(a, others) {
     b = null;
   for (const o of others) {
     const dist = o.p.distanceTo(a.p);
-    if (o.hp > 0 && dist < d) {
+    if (o.hp > 0 && !o.gone && dist < d) {
       b = o;
       d = dist;
     }
@@ -2989,14 +2788,18 @@ function nearest(a, others) {
 }
 function simulateDuo(dt, t) {
   const input = controls();
-  const other = performance.now() - link.last < 600 ? duo.input : [0, 0, 0, 0];
+
   for (const [i, a] of duo.players.entries()) {
-    const [x, z, attack] = i ? other : input;
+    if(a.gone)continue;
+    const p=link.peers[i];
+    const [x,z,attack]=i?remoteInput(p):input;
     move(a, x, z, dt * 5, t);
     a.p.x = Math.min(22, a.p.x);
     a.cd = Math.max(0, a.cd - dt);
     a.rest = Math.max(0, a.rest - dt);
-    if ((i ? duo.remoteHeal : duo.heal) && a.rest === 0 && a.hp < 100) {
+    const healing=i?p.heal:duo.heal;
+    if(i)p.heal=false;
+    if (healing && a.rest === 0 && a.hp < 100) {
       a.rest = 8;
       a.hp = Math.min(100, a.hp + 40);
     }
@@ -3009,7 +2812,7 @@ function simulateDuo(dt, t) {
       }
     }
   }
-  duo.heal = duo.remoteHeal = false;
+  duo.heal=false;
   for (const a of duo.foes) {
     if (!a.hp) continue;
     const [victim, d] = nearest(a, duo.players);
@@ -3037,10 +2840,14 @@ function packState() {
     a.rest || 0,
   ]);
 }
+function bridgePacket() {
+  return ["bridge",++duo.sequence,packState()];
+}
 function receiveState(data) {
+  const size=duo.players.length;
   if (
     !Array.isArray(data) ||
-    data.length !== 5 ||
+    data.length !== size+duo.foes.length ||
     !data.every(
       (v, i) =>
         numbers(v, 6, 200) &&
@@ -3049,7 +2856,8 @@ function receiveState(data) {
         Math.abs(v[1]) <= 6 &&
         Number.isInteger(v[3]) &&
         v[3] >= 0 &&
-        v[3] <= (i < 2 ? 100 : duo.foes[i - 2].max),
+        v[3] <= (i<size?100:duo.foes[i-size].hp) &&
+        v[4]>=0 && v[4]<=2 && v[5]>=0 && v[5]<=8,
     )
   )
     return false;
@@ -3071,6 +2879,7 @@ function receiveState(data) {
 function duoFrame(dt, t) {
   timer -= dt;
   if (timer <= 0 && $("msg").textContent) $("msg").textContent = "";
+  if (duo.paused || duo.persisting) return;
   if (lockRun()) return raidFrame(dt,t);
   if (duo.host) {
     duo.step += dt;
@@ -3090,7 +2899,8 @@ function duoFrame(dt, t) {
   duo.elapsed += dt;
   if (duo.elapsed >= 1 / 15) {
     duo.elapsed %= 1 / 15;
-    sendPacket(duo.host ? packState() : controls());
+    const packet=duo.host?bridgePacket():["input",++duo.sequence,controls()];
+    sendPacket(packet,duo.sequence%15!==0 && !duo.heal);
     if (!duo.host) duo.heal = false;
     duoHud();
   }
@@ -3110,38 +2920,47 @@ function duoFrame(dt, t) {
 
 // CP04D · O anfitrião simula a luta e as duas rotas em passos de 1/30 s.
 // Cada participante tem seu próprio estado de queda, válvula e extração.
-const raidLife=Math.round(maxLife*1.65);
-const inPlay=a=>a.zone==="fight" || a.zone==="altar" || a.zone==="gallery";
+let raidLife=SinosParty.life(2,maxLife);
+const inPlay=a=>!a.gone && (a.zone==="fight" || a.zone==="altar" || a.zone==="gallery");
 const playing=a=>inPlay(a) && a.hp>0;
-const companion=a=>a===hero ? duo.friend : hero;
 const watchRaid=()=>lockRun() && !inPlay(hero);
-const lockView=()=>watchRaid()?duo.friend:hero;
+const lockView=()=>watchRaid()?(duo.allies.find(playing)||duo.allies.find(inPlay)||hero):hero;
+// Uma reanimação iniciada fica vinculada ao alvo, mesmo se outro aliado cair.
+function companion(a){
+  if(a.aid && a.rescue)return a.rescue;
+  let best=null,d=Infinity;
+  for(const b of duo.players){
+    if(a===b||!b.fallen||a.zone!==b.zone)continue;
+    const distance=a.p.distanceToSquared(b.p);
+    if(distance<d){best=b;d=distance;}
+  }
+  return best || duo.players.find(b=>b!==a&&b.fallen) ||
+    duo.players.find(b=>b!==a&&playing(b)) || duo.players.find(b=>b!==a);
+}
 function startLock(l) {
-  Object.assign(duo,{won:false,ready:false,persisting:false,receipt:0,otherReceipt:0,
-    pathClock:0,sequence:0,lastFrame:0,lastInput:0,order:0,lastOrder:0,
-    connected:false,finished:false,lastStamp:"",remotePause:false,terminal:false,screen:"",lastHud:"",localZone:"fight",
-    ticket:l.nonce+"/eclusa/"+(l.host?1:2)+"/1",remoteTime:0,
-    input:[0,0,0,0],oldAngle:angle,lateExit:""});
+  raidLife=SinosParty.life(l.size,maxLife);
+  const receipt=save.receipts.includes(duo.ticket)?(save.pending?1:2):0;
+  Object.assign(duo,{won:false,ready:false,receipt,otherReceipt:0,
+    pathClock:0,order:0,finished:false,lastStamp:"",remotePause:false,terminal:false,
+    screen:"",lastHud:"",localZone:"fight",oldAngle:angle});
   enterChamber();
   guardian.hp=raidLife;
   $("boss").max=raidLife;
   $("hud").classList.add("inRaid");
   for (const [i,a] of duo.players.entries()) {
-    const kit=a===hero ? loadout() : l.peerKit;
+    const kit=l.kits[i];
     const [weapon,armor,level,rune,forged,potions,eligible,memory]=kit;
     Object.assign(a,{zone:"fight",hp:100,cd:0,rest:0,shield:0,fallen:0,aid:0,turn:0,
       dash:0,combo:0,charge:0,evade:0,rune,eligible,memory,potions,
       attack:gear[weapon][2]+(weapon===3&&forged?2:0)+(level-1)*2,
       defense:gear[armor||4][2],hitWave:[-1,-1],struck:false});
     a.px=a.pz=undefined;
-    a.p.set(centerX+(i?1:-1),0,5.45);
+    a.rescue=null;
+    a.p.set(centerX+(i-(l.size-1)/2)*2,0,5.45);
     a.root.rotation.y=Math.PI;
-    if (a===duo.friend) {
+    if (a!==hero) {
       a.arm.children[1].material=forged&&weapon===3?forgedMetal:[steel,mats[fire],emerald,violet][weapon];
       a.arm.children[1].scale.z=.98+weapon*.18;
-      const ring=part(a.root,seaGreen,0,.055,0,.81,1,.81,halo);
-      ring.material=emerald;
-      duo.friendRing=ring;
     }
   }
   $("hint").textContent="E para interagir ou reanimar · Shift para esquivar · Q para curar";
@@ -3168,11 +2987,11 @@ function canAid(a,b) {
 function resolveFalls(dt) {
   for(const a of duo.players) {
     if (!a.fallen) continue;
-    const b=companion(a);
     a.fallen=Math.max(0,a.fallen-dt);
-    if (!a.fallen || !playing(b)) {
+    if (!a.fallen || !duo.players.some(playing)) {
       a.zone="lost";
-      a.fallen=b.aid=0;
+      a.fallen=0;
+      for(const rescuer of duo.players)if(rescuer.rescue===a)rescuer.aid=0;
     }
   }
   if (!duo.won && !duo.players.some(playing)) {
@@ -3205,14 +3024,15 @@ function raidStrike(a) {
 }
 function raidMove(a,input,dt,t) {
   if (!playing(a)) return;
-  const b=companion(a), [x,z,attack]=input;
+  const [x,z,attack]=input;
   for (const k of ["shield","cd","charge","evade"]) a[k]=Math.max(0,a[k]-dt);
   if (a.dash>0) {
     move(a,a.dx,a.dz,10*Math.min(dt,a.dash),t);
     a.dash=Math.max(0,a.dash-dt);
   } else if (!a.aid && !a.turn) move(a,x,z,5*dt,t);
   if (a.aid) {
-    if (!canAid(a,b)) a.aid=0;
+    const b=a.rescue;
+    if (!b || !canAid(a,b)) a.aid=0;
     else if ((a.aid-=dt)<.00001) {
       a.aid=b.fallen=0;
       b.hp=50;
@@ -3256,7 +3076,7 @@ function raidAction(a,task,x=0,z=0) {
     a.dx=Math.sin(yaw);a.dz=Math.cos(yaw);
     a.dash=.22;a.evade=3;
   } else if (task==="use" && canAid(a,b) && !a.aid && !a.dash) {
-    a.aid=3; a.turn=0;
+    a.aid=3; a.turn=0; a.rescue=b;
   } else if (task==="use" && a.zone==="fight" && closeValve(a) && !a.turn && !a.aid && !a.dash) {
     a.turn=.6;
   } else if (duo.won) {
@@ -3265,7 +3085,7 @@ function raidAction(a,task,x=0,z=0) {
       if (task==="extract") a.zone="out";
       if (task==="enter") {
         a.zone="gallery";
-        a.p.set(galleryX-7,0,a===duo.players[0]?-.5:.5);
+        a.p.set(galleryX-7,0,(a.teamSlot-(duo.players.length-1)/2)*.9);
         a.dash=0;
       }
     } else if (task==="use" && !a.aid && a.zone==="gallery") {
@@ -3283,7 +3103,7 @@ function lockStep(dt,t) {
   if (duo.won && !duo.ready) return;
   if (duo.won) duo.pathClock+=dt;
   raidMove(hero,localControls(),dt,t);
-  raidMove(duo.friend,performance.now()-duo.remoteTime<600?duo.input:[0,0,0,0],dt,t);
+  for(const a of duo.allies)if(!a.gone)raidMove(a,remoteInput(link.peers[a.teamSlot]),dt,t);
   if (!duo.won) {
     if (guardian.hp>0) chamberTick(dt,t);
     else {
@@ -3294,7 +3114,7 @@ function lockStep(dt,t) {
         if (a.zone==="lost") continue;
         if (a.fallen) a.hp=50;
         a.zone="altar";
-        a.p.set(centerX+(a===hero?-1:1),0,1);
+        a.p.set(centerX+(a.teamSlot-(duo.players.length-1)/2)*1.18,0,1);
         a.fallen=a.turn=a.aid=a.dash=a.cd=0;
       }
     }
@@ -3384,11 +3204,11 @@ function leaveLock() {
   if (duo.persisting) return;
   if (!inPlay(hero)) return say("Aguarde a saída do aliado para encerrar a sala.");
   if (duo.won) {
-    if (!duo.ready) return say("Aguardando a gravação dos dois jogadores.");
+    if (!duo.ready) return say("Aguardando a gravação do grupo.");
     if (confirm("Abandonar seu fragmento e assistir ao aliado? O saque já salvo será mantido.")) requestRaid("drop");
-  } else if (confirm("Encerrar a luta para a dupla? As poções usadas não voltam.")) {
+  } else if (confirm("Sair da luta? O anfitrião encerra a sala ao sair. As poções usadas não voltam.")) {
     sendPacket(["quit"]);
-    leaveDuo("A dupla encerrou a caçada.");
+    leaveDuo("Expedição encerrada.");
   }
 }
 function lockAltar() {
@@ -3398,7 +3218,7 @@ function lockAltar() {
   $("clue").dataset.timer="";
   $("secured").textContent="Salvos · 300 moedas, 1 bronze e Peitoral da Âncora.";
   $("risk").hidden=false;
-  $("extract").textContent="Extrair 1 fragmento"+(inPlay(duo.friend)?" e assistir ao aliado":" e voltar");
+  $("extract").textContent="Extrair 1 fragmento"+(duo.allies.some(inPlay)?" e assistir ao grupo":" e voltar");
   $("explore").hidden=false;
   $("explore").textContent=hero.eligible&&!save.memory?"Explorar a galeria secreta":"Acompanhar o aliado na galeria";
   $("clue").textContent=!hero.eligible ? "Você pode ajudar na travessia. A memória e o contrato exigem a Várzea completa." :
@@ -3408,7 +3228,7 @@ function lockAltar() {
   $("altarMenu").scrollTop=0;
 }
 function lockUse() {
-  if (hero.zone==="altar" && !canAid(hero,duo.friend)) return lockAltar();
+  if (hero.zone==="altar" && !canAid(hero,companion(hero))) return lockAltar();
   requestRaid("use");
 }
 
@@ -3420,11 +3240,11 @@ const phases=["hunt","wind","rest","charge","won"];
 const flag=n=>n===0 || n===1;
 const serial=n=>Number.isSafeInteger(n)&&n>0;
 function localControls() {
-  if (!playing(hero) || document.querySelector("dialog[open]")) return [0,0,0,0];
+  if (duo.paused || !playing(hero) || document.querySelector("dialog[open]")) return [0,0,0,0];
   return controls();
 }
 function requestRaid(task) {
-  if (!playing(hero) || duo.persisting) return;
+  if (!playing(hero) || duo.persisting || duo.paused || duo.remotePause) return;
   const [x,z]=localControls();
   if (task==="dash") target=null;
   if (duo.host) {
@@ -3454,7 +3274,7 @@ function validRunner(v,a) {
 }
 function acceptLock(data) {
   const [,seq,ready,clock,boss,...runners]=data;
-  if (data.length!==7 || !serial(seq) || seq<=duo.lastFrame || !flag(ready) ||
+  if (data.length!==5+duo.players.length || !serial(seq) || seq<=duo.lastFrame || !flag(ready) ||
       !Number.isFinite(clock) || clock<0 || clock>86400 ||
       !numbers(boss,14,raidLife) || !phases[boss[4]] || ![1,2,3].includes(boss[5]) ||
       !flag(boss[7]) || !boss.slice(11).every(flag) || Math.hypot(boss[0]-centerX,boss[1])>8 ||
@@ -3464,8 +3284,10 @@ function acceptLock(data) {
   if (won!==(boss[3]===0) || (duo.won&&!won) || (ready&&!won)) return false;
   for (const [i,v] of runners.entries()) {
     const a=duo.players[i], zone=places[v[0]];
-    if ((!inPlay(a) && a.zone!==zone) || (!won && zone!=="fight" && zone!=="lost") ||
-        (won && zone==="fight") || (zone==="out" && (!duo.receipt || !duo.won))) return false;
+    // Ao reconectar, um aliado ausente pode já ter extraído antes de sair.
+    if ((a.gone ? zone!=="out" && zone!=="lost" : !inPlay(a) && a.zone!==zone) ||
+        (!won && zone!=="fight" && zone!=="lost") ||
+        (won && zone==="fight") || (zone==="out" && (!ready || (a===hero&&!duo.receipt)))) return false;
   }
   if (duo.persisting) return false;
   duo.lastFrame=seq;
@@ -3500,15 +3322,15 @@ function acceptLock(data) {
   raidSave();
   return true;
 }
-function receiveLock(data) {
-  if (!Array.isArray(data)) return false;
+function receiveGroup(p,data) {
   const [kind,n,task,x,z]=data;
-  if (kind==="quit" && !duo.won) {
-    leaveDuo("Seu aliado deixou a caçada.");
-    return true;
-  }
   if (!duo.host) {
-    if (kind==="state") return acceptLock(data);
+    if (!lockRun()) {
+      if(kind!=="bridge" || !serial(n) || n<=duo.lastFrame || !receiveState(task))return false;
+      duo.lastFrame=n;
+      return true;
+    }
+    if (kind==="state")return acceptLock(data);
     if (kind==="end" && duo.receipt===2) {
       sendPacket(["bye"]);
       leaveDuo("Expedição encerrada.");
@@ -3516,61 +3338,42 @@ function receiveLock(data) {
     }
     return false;
   }
+  if (kind==="input" && serial(n) && n>p.lastInput && SinosParty.input(task)) {
+    p.lastInput=n;
+    p.input=task;
+    p.inputAt=performance.now();
+    if(!lockRun() && task[3])p.heal=true;
+    return true;
+  }
+  if(!lockRun())return false;
+  const player=duo.players[p.slot];
   if (kind==="bye" && duo.finished) {
-    leaveDuo("Expedição encerrada.");
+    p.bye=true;
+    if(Room.peers().every(q=>q.bye))leaveDuo("Expedição encerrada.");
     return true;
   }
   if (kind==="ack" && [0,1,2].includes(n) && flag(task)) {
-    if ((n===2 && inPlay(duo.friend)) || (n===1 && !duo.won)) return false;
-    duo.otherReceipt=Math.max(duo.otherReceipt,n);
-    duo.remotePause=!!task;
+    if ((n===2 && inPlay(player)) || (n===1 && !duo.won))return false;
+    p.receipt=Math.max(p.receipt,n);
+    p.saving=!!task;
     return true;
   }
-  if (!serial(n)) return false;
-  if (kind==="act" && n>duo.lastOrder && orders.includes(task) && numbers([x,z],2,1)) {
-    duo.lastOrder=n;
-    if (duo.connected && !duo.persisting && !duo.remotePause) raidAction(duo.friend,task,x,z);
+  if (kind==="act" && serial(n) && n>p.lastOrder && orders.includes(task) && numbers([x,z],2,1)) {
+    p.lastOrder=n;
+    if (duo.connected && !duo.paused && !duo.persisting && !duo.remotePause)raidAction(player,task,x,z);
     return true;
   }
-  if (kind!=="input" || n<=duo.lastInput || !numbers(task,4,1)) return false;
-  duo.connected=true;
-  duo.lastInput=n;
-  duo.input=task;
-  duo.remoteTime=performance.now();
-  return true;
-}
-function bindMotion(l,dc) {
-  l.motion=dc;
-  dc.onmessage=e=>readPacket(l,e,true);
-}
-function readPacket(l,e,fast=false) {
-  if (l!==link || !duo.active || typeof e.data!=="string" || e.data.length>2048) return;
-  const now=performance.now();
-  if (!l.rateAt || now-l.rateAt>1000) {l.rateAt=now;l.count=0;}
-  if (++l.count>90) return;
-  sample.bytes+=e.data.length;
-  try {
-    const data=JSON.parse(e.data);
-    if (lockRun()) {
-      if (fast && data?.[0]!== (l.host?"input":"state")) return;
-      if (!receiveLock(data)) return;
-    } else if (l.host) {
-      if (!numbers(data,4,1)) return;
-      duo.input=data;
-      if (data[3]) duo.remoteHeal=true;
-    } else if (!receiveState(data)) return;
-    if (l===link) l.last=now;
-  } catch {}
+  return false;
 }
 
 function raidHud() {
-  const a=hero,b=duo.friend,watch=watchRaid();
+  const a=hero,b=watchRaid()?lockView():companion(a),watch=watchRaid();
   const revive=a.aid||b.aid;
   $("reviveBar").hidden=!revive;
   if (revive) $("reviveBar").value=3-revive;
   const state=p=>p.zone==="out"?"Extraído":p.zone==="lost"?"Fora de combate":
     p.fallen?"Caído · "+Math.ceil(p.fallen)+" s":p.hp+" PV";
-  const label=state(b);
+  const label=duo.allies.map(p=>state(p)+p.zone).join("|");
   if ($("altarMenu").open && b.fallen && $("clue").dataset.timer!==String(Math.ceil(b.fallen))) {
     $("clue").dataset.timer=String(Math.ceil(b.fallen));
     $("clue").textContent="Seu aliado caiu na galeria! Entre para reanimá-lo em até "+Math.ceil(b.fallen)+" s.";
@@ -3585,6 +3388,7 @@ function raidHud() {
   const key=[a.hp,a.zone,label,b.zone,Math.ceil(a.fallen),Math.ceil(a.aid),a.turn>0,
     rescue,duo.ready,duo.remotePause,duo.persisting,save.potions,coins(),save.memory,
     guardian.hp,fight.phase,fight.wet,Math.ceil(fight.rise),fight.exposed>0,!!closeValve(),a.memory,
+    a.zone==="altar" && a.p.distanceTo(chamber.position)<2.4,
     a.zone==="gallery" && a.p.distanceTo(returnPoint)<2.1,
     a.zone==="gallery" && a.p.distanceTo(echoPoint)<2.1,duo.receipt].join("|");
   if (duo.lastHud===key) return;
@@ -3593,21 +3397,21 @@ function raidHud() {
   $("hud").classList.toggle("watching",watch || !!a.fallen);
   $("hud").classList.toggle("critical",!watch&&a.hp<=25);
   $("ally").dataset.down=String(!!b.fallen);
-  $("ally").textContent=(duo.host?"Visitante":"Anfitrião")+" · "+label;
+  groupBadges();
   $("heal").classList.toggle("wait",!save.potions);
   $("use").hidden=true;
   $("rune").hidden=true;
   const prompt=label=>{ $("action").textContent=label; $("use").hidden=false; };
   const status=msg=>{ $("pending").hidden=false;$("pending").textContent=msg; };
   if (!duo.won) {
-    status("Dupla · "+(save.rune || "Sem runa"));
+    status("J"+(duo.slot+1)+" · "+(save.rune || "Sem runa"));
     if (closeValve()) prompt(a.turn?"Girando…":"Girar válvula");
   } else {
     $("chapter").textContent="Eclusa liberta";
     status("1 fragmento em risco");
     $("goal").textContent=b.zone==="gallery" ? "Aliado na galeria" :
       b.zone==="out" ? "Aliado já extraiu" : "Escolha seu destino no altar";
-    if (a.zone==="altar" && duo.ready) prompt("Altar");
+    if (a.zone==="altar" && duo.ready && a.p.distanceTo(chamber.position)<2.4) prompt("Altar");
     if (a.zone==="gallery") {
       $("chapter").textContent="Galeria do Bronze";
       $("goal").textContent=!a.eligible?"Ajude o aliado e volte ao cristal verde":
@@ -3627,9 +3431,9 @@ function raidHud() {
     $("goal").textContent=a.aid?"Reanimando · "+Math.ceil(a.aid)+" s":
       a.zone!==b.zone?"Vá até o aliado na galeria":"Aproxime-se do aliado";
     status("Resgate · "+Math.ceil(b.fallen)+" s");
-    if (rescue) prompt(a.aid?"Reanimando…":"Reanimar · 3 s");
+    if (rescue) prompt(a.aid?"Reanimando…":"Reanimar J"+(b.teamSlot+1)+" · 3 s");
   }
-  if ((duo.won&&!duo.ready) || duo.remotePause) status("Aguardando gravação da dupla…");
+  if ((duo.won&&!duo.ready) || duo.remotePause) status("Aguardando gravação do grupo…");
 }
 function renderRaid(dt,t) {
   const focus=lockView();
@@ -3658,7 +3462,7 @@ function renderRaid(dt,t) {
     a.body.rotation.z=a.fallen?1.32:0;
     a.arm.rotation.y=Math.max(0,a.cd-.12)*5;
   }
-  duo.friendRing.material=duo.friend.fallen?mats[fire]:emerald;
+  for(const a of duo.allies)a.teamRing.material=a.fallen?mats[fire]:mats[SinosParty.colors[a.teamSlot]];
   trail.visible=hero.dash>0 && hero.root.visible;
   recovery=hero.evade;
   dashLabel();
@@ -3672,7 +3476,7 @@ function renderRaid(dt,t) {
     }
   }
   if (playing(hero)) {
-    const b=duo.friend;
+    const b=companion(hero);
     const dest=b.fallen && b.zone===hero.zone?b.p:gallery.visible?
       (relic.visible?echoPoint:returnPoint):duo.won?chamber.position:null;
     if(dest) {
@@ -3685,6 +3489,9 @@ function renderRaid(dt,t) {
 }
 function raidFrame(dt,t) {
   if (duo.host) {
+    const peers=Room.peers();
+    duo.otherReceipt=Math.min(...peers.map(p=>p.receipt));
+    duo.remotePause=peers.some(p=>p.saving);
     duo.step+=dt;
     while (duo.step>=1/30) {
       lockStep(1/30,t);
@@ -3887,7 +3694,7 @@ function openPrefs() {
   $("controlGuide").textContent=matchMedia("(pointer:coarse)").matches?
     "Use o direcional para andar. Toque em Ir para seguir o objetivo e na barra de vida para abrir os ajustes.":
     "WASD ou clique para andar · Espaço ataca · Shift esquiva · Q cura · E interage · I mochila · R gira · P ajustes";
-  $("prefStatus").textContent=duo.active?"A expedição em dupla continua durante os ajustes.":"";
+  $("prefStatus").textContent=duo.active?"A expedição em grupo continua durante os ajustes.":"";
   showMeter();
   $("prefs").showModal();
   $("prefs").scrollTop=0;
@@ -3898,7 +3705,9 @@ function showMeter() {
   if (options.meter) $("meterText").textContent=fps+" · "+size;
   if (renderer.compat) $("perfReadout").textContent="Canvas 2D · "+size+" · "+fps+" · WebGL indisponível";
   else $("perfReadout").textContent=fps+" · "+size+" · "+sample.calls+" chamadas de desenho · "+
-    renderer.info.memory.textures+" texturas"+(duo.active?" · "+sample.traffic.toFixed(1)+" kB/s":"");
+    renderer.info.memory.textures+" texturas";
+  if(duo.active)$("perfReadout").textContent+=" · "+sample.traffic.toFixed(1)+" kB/s · "+
+    Room.peers().map(p=>"J"+(p.slot+1)+" "+(p.rtt===undefined?"…":p.rtt+" ms")).join(" · ");
 }
 $("openPrefs").onclick=$("inPrefs").onclick=openPrefs;
 $("leavePrefs").onclick=()=>$("prefs").close();
@@ -4122,3 +3931,5 @@ function caveUpdate(dt){
   cavePulse.visible=unlocked&&pulseTime>0&&!reduced.matches;
   if(cavePulse.visible){cavePulse.scale.setScalar(.4+(.42-pulseTime)*4);cavePulse.material.opacity=pulseTime*2;}
 }
+
+Room.init();

@@ -166,6 +166,24 @@ Three.js, TypeScript e Vite. Gerar arquivos estáticos com caminhos relativos pa
 
 **Testes indispensáveis.** Repetir convite expirado, misturar versões, entrar com inventário cheio, fechar a aba durante a forja, reenviar o mesmo prêmio, derrubar o anfitrião durante o chefe e testar duas redes diferentes incluindo internet móvel. Em conexão inviável, a campanha solo deve continuar acessível sem perda do save.
 
+## 13. Estado jogável da CP05
+
+A CP04I já permite explorar a Praça do Bronze e a gruta, enfrentar inimigos que retornam e vender peças repetidas. A CP05 amplia as duas expedições cooperativas. A campanha e os itens continuam salvos no navegador de cada participante.
+
+**Como reunir o grupo.** Todos devem atualizar o jogo antes de entrar. Em **Jogar em grupo**, o anfitrião escolhe a ponte ou a Eclusa e o total de pessoas, incluindo ele próprio. Cada convidado usa **Entrar com convite**, cola o código e devolve a resposta em privado. O anfitrião confirma cada resposta antes de convidar o próximo. Cada convite inicial vale cinco minutos. Códigos anteriores à CP05 são incompatíveis.
+
+| Participantes | Vida do Guardião | Convites individuais |
+|---|---:|---:|
+| 2 | 9.900 PV | 1 |
+| 3 | 13.800 PV | 2 |
+| 4 | 17.700 PV | 3 |
+
+**Durante a partida.** O painel mostra a vida e o tempo de reanimação dos aliados por número de jogador. Na Eclusa, aproxime-se de quem caiu e use a interação durante a janela de 20 segundos. Fique por perto por três segundos. Cada pessoa escolhe quando extrair seu fragmento no altar.
+
+**Quando alguém cai da conexão.** O combate pausa e o anfitrião reserva a vaga por até 90 segundos. O convidado deve manter a aba original e usar o novo convite da mesma vaga. Pode recarregar essa aba e voltar pelo menu de grupo. Sem resposta do anfitrião, o convidado volta ao solo após 30 segundos. O anfitrião pode liberar a vaga para o restante do grupo prosseguir. A vida inicial do chefe não diminui. A sala depende do anfitrião e ainda não aceita espectadores externos.
+
+**Validação local.** No Chromium com WebRTC local, a interrupção entre gravar o saque e avisar o anfitrião foi recuperada sem repetir o prêmio. Quatro perfis extraíram um fragmento cada. Na entrada da arena em WebGL, o quadro observado teve 45 chamadas de desenho e duas texturas, com materiais compartilhados. Ainda falta medir a sessão de dez minutos em hardware físico e testar redes diferentes. O próximo marco é a CP06, com as demais classes, o Pomar de Ossos e as especializações.
+
 ## Referências técnicas
 
 - [GitHub Pages — hospedagem estática](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
