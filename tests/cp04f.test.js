@@ -3,9 +3,9 @@ const C=require("../src/campaign"), R=require("../src/render-resources");
 const fresh=()=>({schemaVersion:1,kills:0,guardians:0,assists:0,receipts:[],pending:null,extractedAt:0,
   fragments:0,memory:false,contract:false,tempered:false,rescued:false,rune:"",win:false,potions:3,fallen:[],
   weapon:0,armor:0,spent:0,duoKills:0});
-test("all 6 regions cover levels 1-100 without gaps; only Várzea available",()=>{
+test("all 6 regions cover levels 1-100 without gaps; Várzea and Pomar available",()=>{
   assert.deepEqual(C.regions.map(r=>[r.min,r.max]),[[1,15],[16,30],[31,50],[51,70],[71,90],[91,100]]);
-  assert.deepEqual(C.regions.filter(r=>r.playable).map(r=>r.id),["varzea"]);
+  assert.deepEqual(C.regions.filter(r=>r.playable).map(r=>r.id),["varzea","pomar"]);
 });
 test("GDD progression boundaries, repeat victories, level 100 cap",()=>{
   for(let n=1, sum=0;n<100;n++) {

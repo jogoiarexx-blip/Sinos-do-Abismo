@@ -9,9 +9,10 @@
     ["catedral","Catedral Invertida",71,90,"Prior sem Rosto","Pena","Os sinos abaixam pontes suspensas."],
     ["mar","Mar Suspenso",91,100,"Arquivista","Memória","Correntes abrem o fundo do mar."]
   ].map(([id,name,min,max,boss,resource,description]) =>
-    Object.freeze({id,name,min,max,boss,resource,description,playable:id==="varzea"})));
+    Object.freeze({id,name,min,max,boss,resource,description,playable:id==="varzea"||id==="pomar"})));
   const marsh=typeof module!=="undefined" ? require("./varzea.js") : root.Varzea;
   const hunt=typeof module!=="undefined"?require("./hunt.js"):root.Hunt;
+  const paths=typeof module!=="undefined"?require("./paths.js"):root.Paths;
   const MAX_LEVEL=100, VERSION=1;
   const requiredXP = n => 100 + 25*n + 5*n*n;
   const thresholds=[0,0];
@@ -24,7 +25,7 @@
   }
   function progression(s) {
     // Award repeatable XP from already persisted victories; no separate reward counter.
-    const xp=legacyXP(s)+(s.caveMask?marsh.xp(s.caveMask):0)+100*(count(s.guardians)+count(s.assists))+75*Number(!!s.contract);
+    const xp=thresholds[paths.milestone(s)]+(s.path?.wins>1?300*(s.path.wins-1):0)+legacyXP(s)+(s.caveMask?marsh.xp(s.caveMask):0)+100*(count(s.guardians)+count(s.assists))+75*Number(!!s.contract);
     let level=1;
     while(level<MAX_LEVEL && xp>=thresholds[level+1]) level++;
     const earned=xp-thresholds[level], needed=level===MAX_LEVEL?0:requiredXP(level);
@@ -67,6 +68,10 @@
         throw Error("Extração pendente inválida.");
       next.pending={id:p.id,hp:p.hp,revive:p.revive,...(p.helper!==undefined?{helper:p.helper}:{})};
     }
+    if(defaults.path){
+      if(!Object.hasOwn(data,"path"))next.path=paths.fresh();
+      next.path=paths.read(next,progression(next).level);
+    }
     if(next.win) next.rescued=true;
     if(next.win && data.weapon===undefined) next.weapon=1;
     next.schemaVersion=VERSION;
@@ -74,6 +79,7 @@
   }
   function regionStatus(s,region) {
     if(!region.playable) return "Em desenvolvimento";
+    if(region.id==="pomar")return s.path?.wins?"Viúva derrotada":paths.access(s)?"Disponível":"Extraia após vencer o Guardião na campanha";
     return s.guardians && s.contract && s.tempered ? "Capítulo concluído" : "Disponível";
   }
   const api=Object.freeze({regions,MAX_LEVEL,VERSION,requiredXP,legacyXP,legacyLevel,progression,decode,regionStatus});

@@ -49,9 +49,14 @@ def connect(pages, mode):
 
 def quartet(pages):
     host, second, third, fourth = pages
+    for i,page in enumerate(pages):
+        page.click("#menuRole")
+        page.click("#class"+str(i))
+        page.click("#roleSave")
     offers = connect(pages,"lock")
     for page in pages:
         assert page.evaluate("guardian.hp===17700 && raidLife===17700")
+        assert page.evaluate("duo.players.map(a=>a.role)")==[0,1,2,3]
     if os.getenv("SHOTS"):
         second.screenshot(path="/tmp/4hud.jpg")
     if not host.evaluate("renderer.compat"):
@@ -73,6 +78,13 @@ def quartet(pages):
     host.evaluate("()=>{for(let i=0;i<92;i++)lockStep(1/30,0)}")
     third.wait_for_function("hero.hp===50 && !hero.fallen")
     print("J4 reanimou J3")
+    # A Cantora envia somente a ação. O anfitrião resolve a cura e o dano.
+    host.evaluate("duo.players[3].focus=4")
+    fourth.wait_for_function("hero.focus===4 && !$('technique').disabled")
+    fourth.click("#technique")
+    for page in pages:
+        page.wait_for_function("duo.players[2].hp===74 && !duo.players[3].focus && guardian.hp<10700")
+    print("Cura da Cantora e dano confirmados nos quatro perfis")
     # Confirma a gravação local, mas interrompe o canal antes da confirmação ao anfitrião.
     third.evaluate("""() => {
       const report=postReport;
@@ -101,6 +113,7 @@ def quartet(pages):
     exchange(host,third,offers[1])
     for page in pages:
         page.wait_for_function("duo.ready && !duo.paused && save.pending?.id===1")
+        assert page.evaluate("duo.players.map(a=>a.role)")==[0,1,2,3]
         assert page.evaluate("save.receipts.length===1 && save.hunt.stock[3]===1 && save.hunt.stock[6]===1")
     print("Reentrada com recibo pendente OK")
     packet=host.evaluate("lockPacket()")
