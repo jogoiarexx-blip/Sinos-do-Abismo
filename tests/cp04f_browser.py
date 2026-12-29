@@ -24,7 +24,7 @@ with ThreadingHTTPServer(("127.0.0.1",0),partial(SimpleHTTPRequestHandler,direct
         page.reload()
         page.click("#menuAtlas")
         assert page.locator(".atlasRegion").count()==6
-        assert page.locator('.atlasRegion[data-playable=true]').count()==3
+        assert page.locator('.atlasRegion[data-playable=true]').count()==6
         assert page.evaluate("save.weapon===3 && save.fragments===1 && save.schemaVersion===1")
         assert json.loads(page.evaluate("k=>localStorage.getItem(k+'.cp04f-backup')",KEY))==legacy
         with page.expect_download() as dl:

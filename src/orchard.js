@@ -396,7 +396,8 @@ const Grove=(()=>{
     }
   }
   function init(){
-    $("pomar").onclick=$("voyage").onclick=$("atlasTrip").onclick=arrive;
+    $("pomar").onclick=$("atlasTrip").onclick=arrive;
+    $("voyage").onclick=()=>save.salt.wins?openAtlas():arrive();
   }
   return {init,center,targets,valid,arrive,action,tick,hud,signal,draw,defeat,leave,
     get active(){return active;},get arena(){return arena;}};
