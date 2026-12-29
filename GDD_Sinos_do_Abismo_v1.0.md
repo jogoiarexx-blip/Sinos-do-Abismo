@@ -230,7 +230,35 @@ Cada lanceiro também deixa 1 cristal e 55 moedas na primeira derrota. Cada vit�
 
 **Progressão provisória.** A primeira entrada estabelece o marco de nível 31. Cada lanceiro acrescenta dois níveis de referência e cada prisma acrescenta três. A primeira vitória sobre os Gêmeos estabelece o marco de nível 50. As vitórias seguintes concedem 400 XP. O XP de outras atividades permanece no cálculo.
 
-**Verificação.** O percurso automatizado em `tests/cp07_browser.py` começa com uma gravação da CP06, atravessa a região a pé e retorna com asas. Verifica a troca do alvo, o crédito dos contratos, a forja, a recarga da partida e a estabilidade do cache em visitas repetidas. A cena só é construída na primeira viagem e reutiliza as texturas de piso e sombra. As próximas regiões previstas na CP08 são Fornos Peregrinos, Catedral Invertida e Mar Suspenso.
+**Verificação.** O percurso automatizado em `tests/cp07_browser.py` começa com uma gravação da CP06, atravessa a região a pé e retorna com asas. Verifica a troca do alvo, o crédito dos contratos, a forja, a recarga da partida e a estabilidade do cache em visitas repetidas. A cena só é construída na primeira viagem e reutiliza as texturas de piso e sombra.
+
+## 16. CP08 · O último toque
+
+Ao vencer os Gêmeos de Cal nas Salinas, use **Abrir Atlas** na praça ou **Atlas** no menu. O cartão dos Fornos passa a oferecer a primeira viagem. Cada vitória libera o cartão seguinte. As três rotas são solo e podem ser concluídas a pé. As asas continuam opcionais.
+
+| Região | Travessia | Chefe | Como responder |
+|---|---|---|---|
+| Fornos Peregrinos · 51–70 | Gire os trilhos ao norte para desviar a composição | Trem de Carne · 6.500 PV | Saia da faixa da arrancada, afaste-se do vapor e volte ao centro no trilho duplo |
+| Catedral Invertida · 71–90 | Avance ao norte e baixe a ponte a leste do coro | Prior sem Rosto · 7.300 PV | Alterne entre os espaços da cruz e das diagonais. No coro vazio, fique no círculo central |
+| Mar Suspenso · 91–100 | Vença cinco ecos e solte as correntes que cobrem o leito | Arquivista · 8.700 PV | Reconheça os golpes dos outros sinos. No silêncio, procure o centro da arena |
+
+**Sinos e combate.** Elimine os dois guardas da primeira ilha e interaja com o sino. O toque inicia o risco 1, restaura a vida e salva a travessia. Derrube os guardas restantes para abrir o arco. A barra do chefe indica a fase. Cada ataque tem aviso de 1,5 s com a área marcada no piso. Após o ataque, a vulnerabilidade de quase 2 s aumenta o dano em 45%. Cada tentativa oferece uma reanimação com 50 PV. Sair da arena reinicia o combate e preserva a rota.
+
+**Progressão provisória.** A primeira visita, cada guarda e o sino aumentam o patamar de XP. O chefe completa a faixa da região. O XP anterior é preservado. Cada guarda rende 75 moedas uma vez. Há três contratos automáticos de 150 moedas em cada mapa, pela primeira dupla, pelo toque e pela primeira vitória. Cada chefe concede um fragmento, seu recurso regional e 900, 1.200 ou 1.800 moedas, respectivamente. Pode ser enfrentado de novo após 15 minutos. Contratos já pagos não se repetem.
+
+**Diário.** Em **Atlas → Memórias**, consulte as pistas e releia as vozes encontradas. A primeira é a de Nilo na galeria da Eclusa antes da extração. As demais ficam em cristais verdes no Pomar, nas Salinas, nos Fornos, na Catedral e no Mar. Quem chegou à CP08 com uma gravação antiga pode voltar e recolher as que faltam.
+
+**O destino de Vigília.** Após a vitória sobre o Arquivista, use a interação para voltar à praça. A escolha é permanente na gravação e exige confirmação. **Adiar** permite buscar as memórias e exportar o personagem pelo Atlas. Retome a decisão em **Atlas → O último toque**. Todos os mapas continuam acessíveis e o epílogo pode ser relido.
+
+| Escolha | Condição | Mudança na praça |
+|---|---|---|
+| Refundir o bronze | Vencer o Arquivista | Brasas e placas de bronze junto ao sino |
+| Guardar as vozes | Vencer o Arquivista | Anéis azuis e sentinelas de pedra |
+| Libertar as seis vozes | Vencer o Arquivista e reunir as seis memórias | Seis grupos de cristais verdes ao redor do sino |
+
+**Verificação.** O teste de navegador da CP08 parte de gravações independentes da CP07 e percorre os três mapas com as quatro classes. Verifica os finais, a recuperação de memórias após adiar, a recarga e a estabilidade dos recursos ao repetir viagens. O teste de regras cobre importação, progressão, pagamento e intervalo de revanche. Cada cenário é montado na primeira visita e reutiliza piso, sombra e água. O ensaio em Chromium com WebGL por software a 844 × 390 manteve duas texturas nas arenas. As medições de FPS em aparelhos físicos seguem pendentes.
+
+A CP09 prevê a reforja, as caravanas e as expedições finais. Ao recomeçar, o personagem deverá conservar a coleção e ter uma arma disponível.
 
 ## Referências técnicas
 

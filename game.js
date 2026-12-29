@@ -269,6 +269,7 @@ function paintVigil(canvas,c) {
       for(const a of duo.active?duo.foes:mobs) if(a.hp>0 && a.root.visible) knight(a,"foe");
     }
     if(duo.active) for(const a of duo.allies)if(a.root.visible)knight(a,"ally");
+    Chronicle.draw({c,disc,upright,shape,glow,jewel});
     Arts.draw(c,disc,upright,shape);
     if(hero.root.visible) knight(hero,"hero");
     if(arrow.visible) {
@@ -407,7 +408,18 @@ function paving(parent,x,z,w,d,arena=false,orchard=false) {
   for(let i=0;i<position.count;i++) {
     const u=x+position.getX(i), v=z+position.getZ(i);
     uv.setXY(i,u/6,v/6);
-    if(orchard==="salt"){
+    if(typeof orchard==="number"){
+      const r=Math.hypot(u-x,v-z);
+      color.set([0x85402d,0x716194,0x236a74][orchard]);
+      color.multiplyScalar(.85+.23*grain()+.13*Math.sin(2*u+v));
+      const light=arena?pool(r-5.85,0,1.85):pool(u-x,0,4.2);
+      if(!orchard)warm(.8*light+.25*pool(0,v,4));
+      else{
+        color.g+=light*(orchard===1?.13:.49);
+        color.b+=light*.38;
+        color.r+=light*(orchard===1?.45:.02);
+      }
+    }else if(orchard==="salt"){
       const r=Math.hypot(u,v);
       color.set(arena?0x518799:0x86c5d1);
       if(!arena)uv.setXY(i,(u+v)*.104,(v-u)*.104);
@@ -921,6 +933,7 @@ const hero = actor(),
     hunt:Hunt.empty(),
     path:Paths.fresh(),
     salt:Salinas.fresh(),
+    finale:Finale.fresh(),
     caveMask:0,
     kills: 0,
     guardians: 0,
@@ -1066,7 +1079,7 @@ function smithPanel() {
   $("temper").hidden = save.tempered;
   $("temper").disabled = !canTemper();
   $("contractHint").textContent = save.contract ? "Contrato concluído · 150 moedas recebidas." :
-    save.memory ? "Memória 1/6 · Devolva a Iara a lembrança de Nilo." :
+    save.memory ? "Memória I · Devolva a Iara a lembrança de Nilo." :
     "Procure a passagem atrás da âncora caída. Escolha a galeria no altar da Eclusa.";
   $("deliver").hidden = !save.memory || save.contract;
 }
@@ -1130,7 +1143,7 @@ function runeHit(m) {
   hits = 0;
   if (runeWait > 0) return;
   if (save.rune === "Impacto") {
-    if (m === guardian || m.widow || m.twin) {
+    if (m === guardian || m.widow || m.twin || m.finalBoss) {
       m.hp -= 10;
       runeWait = 6;
       return;
@@ -1326,9 +1339,9 @@ function showGear() {
     "Bronze × "+lootCount()+" · Molde da Eclusa · Fragmentos × "+save.fragments+
     (save.pending?" · 1 em risco":"") : "";
   $("archive").hidden=!save.guardians;
-  $("archive").textContent=save.memory ?
-    "Memórias 1/6 · O segundo avental — "+(save.contract?"Entregue a Iara":"Leve a gravação a Iara") :
-    "Memórias 0/6 · O segundo avental — Investigue a galeria no altar da Eclusa.";
+  $("archive").textContent="Memórias "+Finale.count(save)+"/6 · "+(save.memory?
+    (save.contract?"O segundo avental foi entregue a Iara.":"Leve a gravação de Nilo a Iara."):
+    "Investigue a galeria no altar da Eclusa.")+" Consulte as pistas no Atlas.";
   const best=save.fallen.length===5 ? 3 : owned().includes(2)?2:null;
   const gain=best===null?0:equipment(best)[2]-equipment(save.weapon)[2];
   $("gearNote").hidden=gain<=0;
@@ -1505,8 +1518,10 @@ function ui() {
       !save.memory ? "Investigue a galeria após o Guardião" :
       !save.tempered ? "Vença o Guardião e extraia no altar" : "Várzea concluída · Repetir no sino";
   }
-  if(Salinas.access(save)&&!duo.active&&!fight.active&&hero.p.x<6&&!save.salt.wings)
-    $("goal").textContent=save.salt.wins?"Forje as asas na mochila":"Salinas · Abra a mochila";
+  if(Salinas.access(save)&&!duo.active&&!fight.active&&hero.p.x<6)
+    $("goal").textContent=save.salt.wins?Chronicle.nextGoal():"Salinas · Abra a mochila";
+  $("bagAtlas").textContent=save.salt.wins?"Atlas · Viagens e memórias":"Atlas e progresso";
+  $("voyage").textContent=save.salt.wins?"Abrir Atlas":"Ir ao Pomar";
   $("pending").hidden=true;
   $("bossPanel").hidden = $("boss").hidden = true;
   $("voyage").hidden=!Paths.access(save)||region().active||fight.active||duo.active||hero.p.x>=6||!!save.pending;
@@ -1588,7 +1603,7 @@ $("home").onclick = () => {
     exitChamber("");
   }
   running = false;
-  Arts.menu();Arts.reset();
+  Arts.menu();Arts.reset();Chronicle.menu();
   $("menu").hidden = false;
   $("hud").hidden = true;
   hero.p.set(0, 0, 0);
@@ -1619,7 +1634,7 @@ function nearWorkshop() {
   return save.rescued && d <= 2.5 && (save.win || !save.rune || d < hero.p.distanceTo(bell.position));
 }
 function ring() {
-  if(region().active)return region().action();
+  if(region().active)return Chronicle.near()?Chronicle.collect():region().action();
   if (lockRun()) return lockUse();
   if (duo.active) return;
   if (fight.active) return chamberAction();
@@ -1781,7 +1796,7 @@ function hitSolo(m,factor=1,bonus=0) {
   const rear=m===guardian && fight.exposed>0 &&
     (p.x-m.p.x)*Math.sin(m.root.rotation.y)+(p.z-m.p.z)*Math.cos(m.root.rotation.y)<0;
   const attack=equipment(save.weapon)[2]+(level()-1)*2+Arts.extra(hero);
-  m.hp-=Math.floor(attack*factor*(rear?1.25:1)*((m.widow||m.twin)&&m.exposed?1.45:1))+bonus;
+  m.hp-=Math.floor(attack*factor*(rear?1.25:1)*((m.widow||m.twin||m.finalBoss)&&m.exposed?1.45:1))+bonus;
   if(factor===1){
     Arts.gain(hero);Arts.shot(m);runeHit(m);
   }
@@ -2563,6 +2578,7 @@ function frame(ms) {
   buffer=Math.max(0,buffer-dt);
   Arts.frame(dt);
   SaltKit.frame();
+  Chronicle.frame(t);
   visualSignals(dt);
   const inGallery=lockRun()?gallery.visible:fight.active && fight.state==="gallery";
   let aspect = innerWidth / innerHeight,
@@ -3701,7 +3717,7 @@ function visualSignals(dt) {
   const f=fight;
   if (running && hero.hp<oldHealth) buzz(30);
   oldHealth=hero.hp;
-  if(region().active)return region().signal();
+  if(region().active)return Chronicle.near()?Chronicle.signal():region().signal();
   if(running && Paths.access(save) && !duo.active && !fight.active)
     $("voyage").hidden=hero.p.x>=6||!!save.pending;
   if (!fight.active && running && !duo.active && !save.rescued) {
@@ -3805,7 +3821,7 @@ syncPrefs();
 
 ui();
 
-// CP04F — atlas and backup are local-only, no networking or new maps implied.
+// Atlas da campanha, viagens e gravação local.
 function openAtlas() {
   if(duo.active || link || fight.active) return;
   clear();
@@ -3818,7 +3834,8 @@ function openAtlas() {
   $("atlasStatus").textContent=saveReadError?"A gravação não pôde ser lida. Exporte o original ou restaure um backup válido.":"";
   $("atlasImport").disabled=running;
   $("atlasFile").disabled=running;
-  $("atlasRegions").replaceChildren(...SinosCampaign.regions.map(r=>{
+  Chronicle.atlas();
+  $("atlasRegions").replaceChildren(...SinosCampaign.regions.map((r,index)=>{
     const a=document.createElement("article");
     a.className="atlasRegion";
     a.dataset.playable=String(r.playable);
@@ -3826,7 +3843,9 @@ function openAtlas() {
     const status=document.createElement("small"); status.textContent="NV "+r.min+"–"+r.max+" · "+SinosCampaign.regionStatus(save,r);
     const desc=document.createElement("p"); desc.textContent=r.description;
     const boss=document.createElement("small"); boss.textContent=r.boss+" · "+r.resource;
-    a.append(h,status,desc,boss); return a;
+    a.append(h,status,desc,boss);
+    Chronicle.card(a,index);
+    return a;
   }));
   $("atlas").showModal();
   $("atlas").scrollTop=0;
@@ -4016,4 +4035,5 @@ Arts.init();
 Grove.init();
 SaltKit.init();
 SaltWorld.init();
-function region(){return SaltWorld.active?SaltWorld:Grove;}
+Chronicle.init();
+function region(){return LastWorld.active?LastWorld:SaltWorld.active?SaltWorld:Grove;}

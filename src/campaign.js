@@ -9,11 +9,12 @@
     ["catedral","Catedral Invertida",71,90,"Prior sem Rosto","Pena","Os sinos abaixam pontes suspensas."],
     ["mar","Mar Suspenso",91,100,"Arquivista","Memória","Correntes abrem o fundo do mar."]
   ].map(([id,name,min,max,boss,resource,description]) =>
-    Object.freeze({id,name,min,max,boss,resource,description,playable:id==="varzea"||id==="pomar"||id==="salinas"})));
+    Object.freeze({id,name,min,max,boss,resource,description,playable:true})));
   const marsh=typeof module!=="undefined" ? require("./varzea.js") : root.Varzea;
   const hunt=typeof module!=="undefined"?require("./hunt.js"):root.Hunt;
   const paths=typeof module!=="undefined"?require("./paths.js"):root.Paths;
   const salt=typeof module!=="undefined"?require("./salinas.js"):root.Salinas;
+  const finale=typeof module!=="undefined"?require("./finale.js"):root.Finale;
   const MAX_LEVEL=100, VERSION=1;
   const requiredXP = n => 100 + 25*n + 5*n*n;
   const thresholds=[0,0];
@@ -26,7 +27,7 @@
   }
   function progression(s) {
     // Award repeatable XP from already persisted victories; no separate reward counter.
-    const xp=thresholds[salt.milestone(s)]+(s.salt?.wins>1?400*(s.salt.wins-1):0)+
+    const xp=thresholds[finale.peak(s,salt.milestone(s))]+(s.salt?.wins>1?400*(s.salt.wins-1):0)+
       (s.path?.wins>1?300*(s.path.wins-1):0)+legacyXP(s)+(s.caveMask?marsh.xp(s.caveMask):0)+
       100*(count(s.guardians)+count(s.assists))+75*Number(!!s.contract);
     let level=1;
@@ -74,24 +75,33 @@
     if(defaults.salt&&!Object.hasOwn(data,"salt"))next.salt=salt.fresh();
     if(defaults.path){
       if(!Object.hasOwn(data,"path"))next.path=paths.fresh();
-      next.path=paths.read(next,progression({...next,salt:null}).level);
+      next.path=paths.read(next,progression({...next,salt:null,finale:null}).level);
     }
     if(defaults.salt){
       next.salt=salt.read(next);
-      if(next.salt.wings&&balance(next)<0)throw Error("Saldo insuficiente para as asas.");
     }
+    if(defaults.finale){
+      if(!Object.hasOwn(data,"finale"))next.finale=finale.fresh();
+      next.finale=finale.read(next);
+    }
+    if(next.salt?.wings&&balance(next)<0)throw Error("Saldo insuficiente para as asas.");
     if(next.win) next.rescued=true;
     if(next.win && data.weapon===undefined) next.weapon=1;
     next.schemaVersion=VERSION;
     return next;
   }
   function balance(s){
-    return salt.coins(s.salt)+paths.coins(s.path)+(s.hunt?.sales||0)+marsh.reward(s.caveMask||0)+
+    return finale.coins(s.finale)+salt.coins(s.salt)+paths.coins(s.path)+(s.hunt?.sales||0)+marsh.reward(s.caveMask||0)+
       Number(s.contract)*150+(s.guardians+s.assists)*300+s.duoKills*25+s.kills*25+
       Number(s.win)*100+s.fallen.length*40-s.spent;
   }
   function regionStatus(s,region) {
-    if(!region.playable) return "Em desenvolvimento";
+    const i=finale.maps.findIndex(m=>m.id===region.id);
+    if(i>=0){
+      if(!finale.access(s,i))return finale.maps[i].unlock;
+      const q=s.finale?.stages[i];
+      return q?.wins?"Vitórias · "+q.wins:q?.bell?"Risco 1 · Passagem aberta":"Disponível · Solo";
+    }
     if(region.id==="salinas")return s.salt?.wings?"Asas forjadas":s.salt?.wins?"Gêmeos derrotados":
       salt.access(s)?"Disponível · Expedição solo":"Vença a Viúva no Pomar";
     if(region.id==="pomar")return s.path?.wins?"Viúva derrotada":paths.access(s)?"Disponível":"Extraia após vencer o Guardião na campanha";
