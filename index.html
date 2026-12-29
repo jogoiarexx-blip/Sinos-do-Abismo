@@ -554,6 +554,31 @@
       #roleList {grid-template-columns:repeat(4,1fr)}
       #roleList button {flex-direction:column;text-align:center}
     }
+    #atlasSalt,#saltTrip,#bagSalt,#craftWings {width:100%}
+    #saltBook {width:min(630px,94vw);background:radial-gradient(ellipse at 82% 0%,#1b4850,#101e31 43%,#071222)}
+    #saltBook h3 {margin:15px 0 4px;font:21px Georgia;color:#fee5b8}
+    #saltBook p {margin:4px 0 8px}
+    #saltBook {padding-top:0;scroll-padding-top:80px}
+    #saltHead {position:sticky;top:0;display:flex;gap:8px;align-items:center;justify-content:space-between;
+      padding:10px 0 6px;background:linear-gradient(105deg,#101f32,#193c4a);z-index:1;border-bottom:1px solid #497080}
+    #saltHead h2 {margin:0}
+    #saltClose {flex:none}
+    #wingView {display:block;width:100%;height:78px;margin:6px auto 12px;
+      background:radial-gradient(ellipse at 50% 100%,#32617470,transparent 70%)}
+    #saltJobs {display:grid;list-style:none;padding:0;gap:6px;margin:6px 0}
+    #saltJobs li {display:flex;justify-content:space-between;gap:8px;align-items:center;border-left:3px solid #bc965a;
+      padding:9px 12px;background:#07162799;color:#f7e6bd;font:15px Georgia}
+    #saltJobs li.done {border-color:#8eeed5;color:#acf3d9}
+    #saltJobs span {font:12px Arial;color:#c3d7e3;text-align:right}
+    .saltGrid {display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+    #saltBook .saltGrid button,#waveType {font:14px Arial;padding:9px 5px;margin:0;min-height:40px}
+    #saltBook button[aria-pressed=true] {color:#b9f5df;background:#143c42;border-color:#6fb8af}
+    #saltBook button:disabled {opacity:.58}
+    #waveType {margin:6px 0}
+    #saltBook #saltStock {color:#ffe1a7;font-variant-numeric:tabular-nums}
+    #saltBook #saltTrip {margin:6px 0 10px}
+    #saltBook #wingColors button {box-shadow:inset 0 -3px var(--swatch)}
+    @media(max-width:400px){#saltBook h2 {font-size:22px;clear:both} #saltJobs li {font-size:14px;padding:7px}}
   </style>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>
@@ -800,6 +825,7 @@
     <button id="close">Voltar</button><small id="bagName">Ferrante</small>
     <h2>Mochila</h2>
     <button id="bagRole">Classe e especialização</button>
+    <button id="bagSalt" hidden>Salinas · Contratos e asas</button>
     <button id="bagAtlas">Atlas e progresso</button>
     <div id="loot"></div>
     <p id="archive" hidden></p>
@@ -879,10 +905,44 @@
     <button id="townRest">Descansar · 20 moedas</button>
     <p id="townStatus" role="status"></p>
   </dialog>
+  <dialog id="saltBook" aria-labelledby="saltTitle">
+    <div id="saltHead">
+      <div><small>CAPÍTULO III · SOLO</small><h2 id="saltTitle">Salinas do Espelho</h2></div>
+      <button id="saltClose">Voltar</button>
+    </div>
+    <button class="primary" id="saltTrip">Viajar às Salinas</button>
+    <p id="saltHint"></p>
+    <h3>Contratos</h3>
+    <p>Cada contrato rende 150 moedas e duas peças de cobre. Entrega automática.</p>
+    <ol id="saltJobs"></ol>
+    <h3 id="copperTitle">Cobre Afogado</h3>
+    <div id="copperSlots" class="saltGrid"></div>
+    <p id="copperEffect"></p>
+    <button id="waveType" hidden></button>
+    <h3>Asas de bronze</h3>
+    <p id="saltStock" role="status"></p>
+    <button class="primary" id="craftWings">Forjar asas · Nível 50</button>
+    <div id="wingView" hidden>
+      <svg viewBox="-115 0 230 78" aria-hidden="true" style="width:100%;height:100%">
+        <g id="wingSide">
+          <path fill="var(--layer1)" d="M3 49 28 25 57 20 111 4 79 48 15 64Z"/>
+          <path fill="var(--layer0)" d="M14 56 53 41 29 68 15 73 22 61 7 65Z M34 57 72 32 57 55 36 65 44 53Z M55 45 96 21 82 42 58 54 67 41Z M75 30 112 7 103 25 81 37 87 27Z"/>
+          <path fill="var(--layer2)" d="M1 45 26 22 64 16 112 2 94 16 31 29 3 59Z"/>
+          <path fill="none" stroke="var(--layer2)" stroke-width="2" d="M29 26 24 54 M54 22 48 46 M74 17 70 36"/>
+        </g>
+        <use href="#wingSide" transform="scale(-1 1)"/>
+        <path fill="var(--layer0)" stroke="var(--layer2)" stroke-width="3" d="M0 33 12 49 0 68 -12 49Z"/>
+      </svg>
+    </div>
+    <div id="wingColors" class="saltGrid" hidden></div>
+    <p id="wingNote"></p>
+  </dialog>
+
   <dialog id="atlas" aria-labelledby="atlasTitle">
-    <button id="closeAtlas">Voltar</button><small>Campanha · CP06</small>
+    <button id="closeAtlas">Voltar</button><small>Campanha · CP07</small>
     <h2 id="atlasTitle">Atlas dos seis sinos</h2>
     <p id="atlasProgress"></p><p id="atlasPoints"></p>
+    <button id="atlasSalt" class="primary" hidden>Salinas · Viajar, contratos e asas</button>
     <div id="atlasRegions"></div>
     <button id="atlasTrip" class="primary" hidden>Viajar ao Pomar de Ossos</button>
     <button id="atlasExport">Exportar personagem</button>
@@ -894,12 +954,15 @@
   <script src="src/varzea.js?v=1"></script>
   <script src="src/hunt.js?v=1"></script>
   <script src="src/paths.js?v=1"></script>
-  <script src="src/campaign.js?v=4"></script>
+  <script src="src/salinas.js?v=1"></script>
+  <script src="src/campaign.js?v=5"></script>
   <script src="src/render-resources.js?v=1"></script>
   <script src="src/vigilia.js?v=2"></script>
   <script src="src/party.js?v=2"></script>
   <script src="src/room.js?v=1"></script>
-  <script src="src/arts.js?v=1"></script>
-  <script src="src/orchard.js?v=1"></script>
-  <script src="game.js?v=16"></script>
+  <script src="src/arts.js?v=2"></script>
+  <script src="src/orchard.js?v=2"></script>
+  <script src="src/salt-kit.js?v=1"></script>
+  <script src="src/salt-world.js?v=1"></script>
+  <script src="game.js?v=17"></script>
 </html>

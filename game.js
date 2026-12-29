@@ -215,6 +215,7 @@ function paintVigil(canvas,c) {
     if(foe && a.wind>0) disc(x,z,Varzea.foes[a.side]?.r??1.65,"#ff422477","#ffa066");
     disc(x,z,boss?1.46:.69,"#06121e99",hostile?null:trim);
     upright(x,z,boss?1.72:foe?.92:1);
+    if(who==="hero")SaltKit.draw(c,shape);
     if(duo.active && a.fallen) c.rotate(-1.25);
     shape(cape,0,-1.6,.85,-.05,0,-.19,-.85,-.05);
     for(const side of [-1,1]) box(side*.24-.13,-.6,.26,.59,night);
@@ -260,7 +261,7 @@ function paintVigil(canvas,c) {
     c.setTransform(w*m[0]/2,-h*m[1]/2,w*m[8]/2,-h*m[9]/2,w*(1+m[12])/2,h*(1-m[13])/2);
     const offset=reduced.matches?0:Math.sin(last)*.25;
     for(let i=0;i<135;i++) box(viewCenter.x-20+i*7%41+offset,i*17%29-14,1.1,.055,"#51cad522");
-    if(Grove.active)Grove.draw({c,tile,box,disc,shape,glow,upright,jewel});
+    if(region().active)region().draw({c,tile,box,disc,shape,glow,upright,jewel});
     else if(gallery.visible) passage();
     else if(chamber.visible) arena();
     else {
@@ -406,7 +407,19 @@ function paving(parent,x,z,w,d,arena=false,orchard=false) {
   for(let i=0;i<position.count;i++) {
     const u=x+position.getX(i), v=z+position.getZ(i);
     uv.setXY(i,u/6,v/6);
-    if(orchard){
+    if(orchard==="salt"){
+      const r=Math.hypot(u,v);
+      color.set(arena?0x518799:0x86c5d1);
+      if(!arena)uv.setXY(i,(u+v)*.104,(v-u)*.104);
+      color.multiplyScalar(.87+.17*grain()+.14*Math.cos(3*v+.6*u));
+      color.b+=.25*pool(0,v,4);
+      if(arena)warm(.85*pool(r-5,0,1.3));
+      else{
+        const salt=.76*pool(0,Math.abs(v)-5,1.9)+.4*pool(Math.abs(u-x)-5.6,0,2);
+        color.r+=salt;color.g+=salt;color.b+=salt;
+        warm(.49*pool((u%18)-10,Math.abs(v)-3,2.4));
+      }
+    }else if(orchard){
       const r=Math.hypot(u,v);
       color.set(arena?0x855778:0x897272);
       color.multiplyScalar(.75+.15*Math.cos(1.53*u+.53*v)+.17*grain());
@@ -830,10 +843,10 @@ function buildStreet() {
 buildStreet();
 const clipping=new T.Frustum(), viewProjection=new T.Matrix4();
 function cullStreet(orbit) {
-  shore.visible=statics.visible=!fight.active&&!Grove.active;
+  shore.visible=statics.visible=!fight.active&&!region().active;
   cam.updateMatrixWorld();
   clipping.setFromProjectionMatrix(viewProjection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
-  if (fight.active || Grove.active) return;
+  if (fight.active || region().active) return;
   sectors.cull(clipping);
   // Evita que o casario esconda o herói ao girar para o outro lado da praça.
   particles.hideWindows.value=Number(running && Math.cos(orbit)<-0.3 && hero.p.z<0.5);
@@ -907,6 +920,7 @@ const hero = actor(),
     schemaVersion:SinosCampaign.VERSION,
     hunt:Hunt.empty(),
     path:Paths.fresh(),
+    salt:Salinas.fresh(),
     caveMask:0,
     kills: 0,
     guardians: 0,
@@ -1116,7 +1130,7 @@ function runeHit(m) {
   hits = 0;
   if (runeWait > 0) return;
   if (save.rune === "Impacto") {
-    if (m === guardian || m.widow) {
+    if (m === guardian || m.widow || m.twin) {
       m.hp -= 10;
       runeWait = 6;
       return;
@@ -1137,12 +1151,13 @@ function runeHit(m) {
 function dodge() {
   guide=null;
   if (lockRun()) return requestRaid("dash");
+  if(SaltWorld.flying)return;
   if (!running || duo.active || recovery > 0 || viewTime || document.querySelector("dialog[open]")) return;
   const x = stick[0] + Number(!!keys.KeyD) - Number(!!keys.KeyA);
   const z = stick[1] + Number(!!keys.KeyS) - Number(!!keys.KeyW);
   let a = Math.atan2(x, z) + angle;
   if (!x && !z) {
-    const [foe, dist] = nearest(hero, Grove.active?Grove.targets():mobs);
+    const [foe, dist] = nearest(hero, region().active?region().targets():mobs);
     a = foe && dist < 4 ? Math.atan2(hero.p.x - foe.p.x, hero.p.z - foe.p.z)
       : hero.root.rotation.y;
   }
@@ -1150,7 +1165,7 @@ function dodge() {
   dz = Math.cos(a);
   target = null;
   dash = 0.22;
-  recovery = 3;
+  recovery = SaltKit.cooldown();
 }
 $("dodge").onclick = dodge;
 function dashLabel() {
@@ -1229,14 +1244,7 @@ const encounters = [
 const xp = () => SinosCampaign.legacyXP(save);
 const level = () => SinosCampaign.legacyLevel(save);
 const campaignProgress=()=>SinosCampaign.progression(save);
-const coins = () =>
-  Paths.coins(save.path) + save.hunt.sales + Varzea.reward(save.caveMask)+Number(save.contract)*150 +
-  lootCount() * 300 +
-  save.duoKills * 25 +
-  save.kills * 25 +
-  Number(save.win) * 100 +
-  save.fallen.length * 40 -
-  save.spent;
+const coins=()=>SinosCampaign.balance(save);
 const owned = () => [
   0,
   4,
@@ -1304,6 +1312,7 @@ $("sellTown").onclick=()=>sellLoot(true);
 $("sellBag").onclick=()=>sellLoot(false);
 function showGear() {
   Arts.bag();
+  $("bagSalt").hidden=!Salinas.access(save)||duo.active;
   const lines=[];
   Hunt.goods.forEach(([name,price,def],i)=>{
     const n=save.hunt.stock[i];
@@ -1487,7 +1496,7 @@ function ui() {
       ? "Derrote os afogados · " + save.kills + "/3"
       : !save.rescued ? "Solte Iara junto ao guincho"
       : !save.rune ? "Escolha uma runa com Iara na praça" : "Volte ao sino e toque";
-  if (!fight.active && !duo.active && !Grove.active) roadPrompt();
+  if (!fight.active && !duo.active && !region().active) roadPrompt();
   $("rune").textContent = save.rune ? "◇ " + save.rune : "";
   if (save.win && !save.rune) $("goal").textContent = "Visite Iara na praça para obter sua runa";
   if (save.guardians && save.rune && !fight.active && !duo.active) {
@@ -1496,11 +1505,13 @@ function ui() {
       !save.memory ? "Investigue a galeria após o Guardião" :
       !save.tempered ? "Vença o Guardião e extraia no altar" : "Várzea concluída · Repetir no sino";
   }
+  if(Salinas.access(save)&&!duo.active&&!fight.active&&hero.p.x<6&&!save.salt.wings)
+    $("goal").textContent=save.salt.wins?"Forje as asas na mochila":"Salinas · Abra a mochila";
   $("pending").hidden=true;
   $("bossPanel").hidden = $("boss").hidden = true;
-  $("voyage").hidden=!Paths.access(save)||Grove.active||fight.active||duo.active||hero.p.x>=6||!!save.pending;
+  $("voyage").hidden=!Paths.access(save)||region().active||fight.active||duo.active||hero.p.x>=6||!!save.pending;
   gate.visible = gateReady();
-  if(Grove.active)Grove.hud();
+  if(region().active)region().hud();
   else if (fight.state==="gallery" && fight.active) galleryHud();
   else if (fight.active) { fight.signature=null; bossHud(); }
   bench.visible=save.rescued && !duo.active && !fight.active;
@@ -1563,7 +1574,7 @@ function clear() {
   $("nub").style.transform = "";
 }
 $("home").onclick = () => {
-  if(Grove.active)return Grove.leave();
+  if(region().active)return region().leave();
   if (lockRun()) return leaveLock();
   if (duo.active) {
     sendPacket(["quit"]);
@@ -1608,7 +1619,7 @@ function nearWorkshop() {
   return save.rescued && d <= 2.5 && (save.win || !save.rune || d < hero.p.distanceTo(bell.position));
 }
 function ring() {
-  if(Grove.active)return Grove.action();
+  if(region().active)return region().action();
   if (lockRun()) return lockUse();
   if (duo.active) return;
   if (fight.active) return chamberAction();
@@ -1729,7 +1740,7 @@ renderer.domElement.onpointerdown = (e) => {
   }
 };
 function valid(x, z, actor) {
-  if(Grove.active)return Grove.valid(x,z);
+  if(region().active)return region().valid(x,z);
   if (fight.active && (fight.state==="gallery" || (lockRun() && actor.zone==="gallery"))) return Math.abs(x-galleryX)<9.35 && Math.abs(z)<2.58;
   if (fight.active) return Math.hypot(x-centerX,z)<7.5 && !pillarAt(x,z);
   if(gateReady() && x>29 && z>5.15) return Varzea.valid(x,z);
@@ -1765,11 +1776,12 @@ part(arrow,fire,0,.07,0,.2,.31,.2,gem);
 part(arrow,fire,0,.49,0,.117,.22,.117,cone);
 arrow.rotation.z = Math.PI;
 function hitSolo(m,factor=1,bonus=0) {
+  if(m.gone||m.hp<=0)return false;
   const previous=m.hp,p=hero.p;
   const rear=m===guardian && fight.exposed>0 &&
     (p.x-m.p.x)*Math.sin(m.root.rotation.y)+(p.z-m.p.z)*Math.cos(m.root.rotation.y)<0;
   const attack=equipment(save.weapon)[2]+(level()-1)*2+Arts.extra(hero);
-  m.hp-=Math.floor(attack*factor*(rear?1.25:1)*(m.widow&&m.exposed?1.45:1))+bonus;
+  m.hp-=Math.floor(attack*factor*(rear?1.25:1)*((m.widow||m.twin)&&m.exposed?1.45:1))+bonus;
   if(factor===1){
     Arts.gain(hero);Arts.shot(m);runeHit(m);
   }
@@ -1777,15 +1789,17 @@ function hitSolo(m,factor=1,bonus=0) {
   if(m.bar)m.bar.scale.x=1.15*Math.max(0,m.hp)/m.life;
   m.body.rotation.x=-.45;
   if(m.hp<=0&&m!==guardian){
-    if(Grove.active)Grove.defeat(m);
+    if(region().active)region().defeat(m);
     else defeatFoe(m);
     return true;
   }
   return false;
 }
 function tick(dt, t) {
+  SaltKit.tick(dt);
+  if(SaltWorld.flying)return SaltWorld.tick(dt,t);
   hero.ward=Math.max(0,hero.ward-dt);
-  const targets=Grove.active?Grove.targets():fight.active?[guardian]:mobs;
+  const targets=region().active?region().targets():fight.active?[guardian]:mobs;
   timer -= dt;
   if (timer < 0 && $("msg").textContent) $("msg").textContent = "";
   let x = stick[0] + +!!keys.KeyD - +!!keys.KeyA,
@@ -1809,7 +1823,7 @@ function tick(dt, t) {
     if (p.distanceTo(target) < 0.12) target = null;
     else if (!(
       attackPressed() &&
-      targets.some((m) => m.hp > 0 && m.p.distanceTo(p) < 2.25)
+      targets.some((m) => !m.gone && m.hp > 0 && m.p.distanceTo(p) < 2.25)
     ))
       move(hero, target.x - p.x, target.z - p.z, dt * 5, t);
   }
@@ -1824,7 +1838,7 @@ function tick(dt, t) {
       if(hitSolo(m))return;
     }
   }
-  if(Grove.active)return Grove.tick(dt,t);
+  if(region().active)return region().tick(dt,t);
   if (fight.active) return chamberTick(dt,t);
   respawn(dt);
   for (let m of mobs) {
@@ -1847,7 +1861,9 @@ function tick(dt, t) {
     if (strike) {
       m.cd = 0.75;
       m.arm.rotation.x = -1;
-      if (hero.ward>0 || trail.visible || dist >= (side?.r??1.65)) continue;
+      if (dist >= (side?.r??1.65)) continue;
+      if(trail.visible){SaltKit.perfect();continue;}
+      if(hero.ward>0)continue;
       hero.hp -=
         Math.max(1,(side?.damage??(m.id === 4 ? 20 : m.id >= 2 ? 13 : 8)) - gear[save.armor || 4][2]-Arts.defense(hero));
 
@@ -2044,7 +2060,7 @@ function pillarAt(x,z) {
   return columns.find(g => g.visible && Math.hypot(x-centerX-g.position.x,z-g.position.z)<0.92);
 }
 function gateReady() {
-  return save.win && save.fallen.length===5 && !duo.active && !fight.active && !Grove.active;
+  return save.win && save.fallen.length===5 && !duo.active && !fight.active && !region().active;
 }
 function bossWait(){
   const seconds=Math.ceil((save.hunt.until[11]-Date.now())/1000);
@@ -2283,7 +2299,8 @@ function animateJets(clock,t) {
 }
 
 function hurtHero(damage) {
-  if (fight.shield>0 || hero.ward>0 || (damage!==5 && trail.visible)) return;
+  if(damage!==5 && trail.visible){SaltKit.perfect();return;}
+  if(fight.shield>0 || hero.ward>0)return;
   hero.hp -= damage===5 ? damage : damage-gear[save.armor||4][2]-Arts.defense(hero);
   if (hero.hp<=0) {
     if (!fight.revive) return exitChamber("A eclusa se fechou. Tente novamente junto ao sino.");
@@ -2545,11 +2562,12 @@ function frame(ms) {
   else arrow.visible = false;
   buffer=Math.max(0,buffer-dt);
   Arts.frame(dt);
+  SaltKit.frame();
   visualSignals(dt);
   const inGallery=lockRun()?gallery.visible:fight.active && fight.state==="gallery";
   let aspect = innerWidth / innerHeight,
     h = inGallery ? Math.max(5.9,5.2/aspect) : fight.active ? Math.max(8.8, 8.8 / aspect) : running ? Math.max(5.75, 4.8 / aspect) : Math.max(4.55, 3.75 / aspect);
-  if(Grove.arena)h=Math.max(8.9,8.9/aspect);
+  if(region().arena)h=Math.max(8.9,8.9/aspect);
   else if (running && !fight.active) h*=options.zoom;
   cam.left = -h * aspect;
   cam.right = h * aspect;
@@ -2559,7 +2577,7 @@ function frame(ms) {
   const center = running
     ? viewCenter.copy(hero.p)
     : viewCenter.set(aspect > 1 ? -6.1 : -2, aspect > 1 ? 1.65 : -.9, 0);
-  if(Grove.arena)center.set(Grove.center,.25,0);
+  if(region().arena)center.set(region().center,.25,0);
   else if (inGallery) {
     center.set(lockRun()?lockView().p.x:hero.p.x,0.55,0);
     if (aspect>1.7 && Math.abs(Math.cos(angle))>.95) center.x=galleryX;
@@ -2584,7 +2602,7 @@ function frame(ms) {
     arc.rotation.y=(swing-.18)*4-.37;
     arc.material.opacity=Math.min(.74,(swing-.18)*3.4);
   }
-  for(const m of Grove.active?Grove.targets():duo.active ? duo.foes : mobs) {
+  for(const m of region().active?region().targets():duo.active ? duo.foes : mobs) {
     if (!m.meter || m.hp<=0) continue;
     m.meter.quaternion.copy(m.root.quaternion).invert().multiply(cam.quaternion);
     m.bar.position.x=(m.bar.scale.x-1.15)*.5;
@@ -3683,7 +3701,7 @@ function visualSignals(dt) {
   const f=fight;
   if (running && hero.hp<oldHealth) buzz(30);
   oldHealth=hero.hp;
-  if(Grove.active)return Grove.signal();
+  if(region().active)return region().signal();
   if(running && Paths.access(save) && !duo.active && !fight.active)
     $("voyage").hidden=hero.p.x>=6||!!save.pending;
   if (!fight.active && running && !duo.active && !save.rescued) {
@@ -3752,7 +3770,7 @@ function openPrefs() {
   syncPrefs();
   $("controlGuide").textContent=matchMedia("(pointer:coarse)").matches?
     "Use o direcional para andar. Toque em Ir para seguir o objetivo e na barra de vida para abrir os ajustes.":
-    "WASD ou clique para andar · Espaço ataca · Shift esquiva · Q cura · E interage · I mochila · R gira · P ajustes";
+    "WASD ou clique para andar · Espaço ataca · F usa a técnica · Shift esquiva · Q cura · E interage · I mochila · R gira · P ajustes";
   $("prefStatus").textContent=duo.active?"A expedição em grupo continua durante os ajustes.":"";
   showMeter();
   $("prefs").showModal();
@@ -3795,7 +3813,8 @@ function openAtlas() {
   const p=campaignProgress();
   $("atlasProgress").textContent="Nível "+p.level+" / 100 · "+p.xp.toLocaleString("pt-BR")+" XP acumulados";
   $("atlasPoints").textContent=Paths.roles[save.path.role].name+" · "+p.talentPoints+" pontos acumulados · "+(p.level<30?"Especializações no nível 30":"Especializações disponíveis em Vigília");
-  $("atlasTrip").hidden=Grove.active||!Paths.access(save)||!!save.pending||saveReadError||(running&&hero.p.x>=6);
+  $("atlasSalt").hidden=!Salinas.access(save);
+  $("atlasTrip").hidden=region().active||!Paths.access(save)||!!save.pending||saveReadError||(running&&hero.p.x>=6);
   $("atlasStatus").textContent=saveReadError?"A gravação não pôde ser lida. Exporte o original ou restaure um backup válido.":"";
   $("atlasImport").disabled=running;
   $("atlasFile").disabled=running;
@@ -3995,3 +4014,6 @@ function caveUpdate(dt){
 Room.init();
 Arts.init();
 Grove.init();
+SaltKit.init();
+SaltWorld.init();
+function region(){return SaltWorld.active?SaltWorld:Grove;}

@@ -29,7 +29,7 @@ const Arts=(()=>{
     });
     $("roleSave").textContent="Usar "+r.name+(spec?" · "+r.specs[spec-1][0]:"");
   }
-  const canChange=()=>!save.pending&&!saveReadError&&!duo.active&&!fight.active&&!Grove.active&&!link&&
+  const canChange=()=>!save.pending&&!saveReadError&&!duo.active&&!fight.active&&!region().active&&!link&&
     (!running || (hero.p.x<6 && !viewTime));
   function open(){
     if(!canChange())return;
@@ -140,7 +140,7 @@ const Arts=(()=>{
     const portrait=document.querySelector(".portrait svg use");
     portrait.setAttribute("href",p.role?"#sigil"+p.role:"#helmet");
     heroRing.material.color.set(r.tint);
-    reset();menu();
+    reset();menu();SaltKit.equip();
   }
   function menu(){
     $("menuRole").disabled=!canChange();
@@ -153,7 +153,7 @@ const Arts=(()=>{
     items.replaceChildren();
     if(!p.mask)return;
     const heading=document.createElement("small");
-    heading.textContent="Pomar · "+Paths.fiber(p)+" fibras · 1 amuleto";
+    heading.textContent="Pomar · "+Salinas.fiber(save)+" fibras · 1 amuleto";
     items.append(heading);
     for(const [i,text] of ["Sem amuleto","Trama de raiz · +2 DEF","Presa da Viúva · +9 ATQ"].entries()){
       if(!Paths.available(p,i))continue;
@@ -250,7 +250,7 @@ const Arts=(()=>{
       if(i===2)shot(m);
     }
     for(const b of targets){
-      if(b.hp<=0)continue;
+      if(b.hp<=0||b.gone)continue;
       const x=b.p.x-center.x,z=b.p.z-center.z;
       if(i===2){
         const along=x*Math.sin(yaw)+z*Math.cos(yaw);
@@ -264,7 +264,7 @@ const Arts=(()=>{
     if(!running||viewTime||document.querySelector("dialog[open]"))return;
     if(lockRun())return requestRaid("skill");
     if(duo.active||save.pending)return;
-    cast(hero,Grove.active?Grove.targets():fight.active?[guardian]:mobs,(b,k,n)=>hitSolo(b,k,n));
+    cast(hero,region().active?region().targets():fight.active?[guardian]:mobs,(b,k,n)=>hitSolo(b,k,n));
   }
   function draw(c,disc,upright,shape){
     if(burst?.visible)disc(burst.position.x,burst.position.z,burst.scale.x,null,roles[hero.role].tint,.13);
@@ -273,5 +273,5 @@ const Arts=(()=>{
       shape(roles[hero.role].tint,0,-1.34,.15,-1,0,-.66,-.15,-1);c.restore();
     }
   }
-  return {init,menu,apply,bag,reset,dress,reach,extra,defense,gain,shot,frame,use,cast,draw};
+  return {effect,init,menu,apply,bag,reset,dress,reach,extra,defense,gain,shot,frame,use,cast,draw};
 })();

@@ -206,7 +206,31 @@ Acertos enchem as quatro marcas da técnica. Pressione **F** ou toque no símbol
 
 **Ritmo desta versão.** O jogo soma ao XP acumulado o valor necessário para alcançar o nível 16 na entrada, mais dois níveis de referência por adversário único e o marco do nível 30 na primeira vitória. O valor vem do progresso salvo e não se acumula ao recarregar. A regra também vale para gravações antigas qualificadas. É uma curva provisória para a campanha atual.
 
-**Verificação.** O teste de percurso parte de uma gravação anterior à Eclusa e usa os controles do jogo com relógio acelerado. As quatro classes venceram os dois chefes em 2D e 3D. O Pomar só cria os modelos na primeira visita e reaproveita as texturas de piso e sombra. A CP07 prevê Salinas do Espelho, asas, conjuntos e contratos.
+**Verificação.** O teste de percurso parte de uma gravação anterior à Eclusa e usa os controles do jogo com relógio acelerado. As quatro classes venceram os dois chefes em 2D e 3D. O Pomar só cria os modelos na primeira visita e reaproveita as texturas de piso e sombra.
+
+## 15. CP07 · Salinas do Espelho
+
+**Entrada.** Após a vitória sobre a Viúva, abra **Atlas → Salinas** no menu ou **Mochila → Salinas** na praça. Gravações anteriores que já venceram a Viúva também liberam a viagem. Os contratos ficam visíveis na mochila durante a expedição. A forja e a troca de peças ficam em Vigília.
+
+**Percurso solo.** Iara perdeu o reflexo. Siga o cristal até os lanceiros de cada ilha. Derrote a primeira dupla e alinhe o prisma ao norte. A ponte leva à segunda ilha, onde o prisma fica ao sul. Elimine os dois últimos lanceiros e entre pelo arco. A partida grava cada vitória e as duas pontes. As asas são opcionais em todas as travessias.
+
+| Contrato | Recompensas únicas |
+|---|---|
+| Vencer os dois lanceiros da entrada | 150 moedas, 3 fibras, elmo e gorjal |
+| Alinhar os dois prismas | 150 moedas, luvas e botas |
+| Recuperar o reflexo de Iara ao vencer os Gêmeos | 150 moedas, cinto e manto |
+
+Cada lanceiro também deixa 1 cristal e 55 moedas na primeira derrota. Cada vitória sobre os Gêmeos rende 2 cristais e 1.300 moedas. A primeira travessia completa rende 2.080 moedas, 8 cristais e as 3 fibras que complementam as 9 do Pomar. As recompensas dos contratos entram automaticamente. Reabrir a gravação mantém o mesmo saldo.
+
+**Gêmeos de Cal.** Os dois dividem 6.200 PV. O alvo real tem um reflexo e um losango dourado. A ilusão não recebe ataques nem dano em área. Saia do círculo sob seus pés na primeira fase, dos dois círculos na segunda e da cruz que entra na rotação na terceira. Cada aviso dura 1,4 s. Após o golpe, o alvo real recebe 45% de dano adicional por 1,85 s. Ao fim dessa janela, o reflexo muda de corpo. A dupla volta após 15 minutos.
+
+**Cobre Afogado.** O jogo equipa as novas peças sem substituir a armadura, o amuleto ou as peças de cobre que o jogador desequipou. Duas peças reduzem a recarga da esquiva de 3 s para 2,7 s. Com quatro peças, esquivar no instante do golpe gera uma onda de 160% do ataque em 4,5 m, no máximo uma vez a cada 6 s. Com seis, é possível escolher entre o impacto e uma cura de 18 PV. Os bônus se aplicam ao modo solo. A ponte e a Eclusa em grupo mantêm as regras da CP06.
+
+**Forja e voo.** No nível 50, após vencer os Gêmeos, gaste 12 fibras, 8 cristais e 2.000 moedas uma vez. Escolha as cores das penas, membranas e armação na prévia. Nos círculos de bronze, pressione **E** ou toque em **Planar** para percorrer um vão em qualquer sentido. O equipamento e o custo são gravados juntos.
+
+**Progressão provisória.** A primeira entrada estabelece o marco de nível 31. Cada lanceiro acrescenta dois níveis de referência e cada prisma acrescenta três. A primeira vitória sobre os Gêmeos estabelece o marco de nível 50. As vitórias seguintes concedem 400 XP. O XP de outras atividades permanece no cálculo.
+
+**Verificação.** O percurso automatizado em `tests/cp07_browser.py` começa com uma gravação da CP06, atravessa a região a pé e retorna com asas. Verifica a troca do alvo, o crédito dos contratos, a forja, a recarga da partida e a estabilidade do cache em visitas repetidas. A cena só é construída na primeira viagem e reutiliza as texturas de piso e sombra. As próximas regiões previstas na CP08 são Fornos Peregrinos, Catedral Invertida e Mar Suspenso.
 
 ## Referências técnicas
 

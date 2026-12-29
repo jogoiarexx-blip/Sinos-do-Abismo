@@ -191,7 +191,7 @@ const Grove=(()=>{
   }
   function action(){
     const p=save.path,x=hero.p.x-origin;
-    if(arena){if(boss.hp<=0)exit("Vitória · Escolha a especialização pela mochila.");return;}
+    if(arena){if(boss.hp<=0)exit("Vitória · Especializações e Salinas liberadas na mochila.");return;}
     if(!p.bell&&(p.mask&3)===3&&Math.hypot(x-12,hero.p.z)<2.8){
       commitProgress({path:{...p,bell:true}},()=>{
         hammerNotes();roots.visible=true;windowTime=reduced.matches?0:1.1;
@@ -223,7 +223,8 @@ const Grove=(()=>{
     });
   }
   function hurt(amount){
-    if(hero.ward>0||trail.visible||!active)return;
+    if(trail.visible){SaltKit.perfect();return;}
+    if(hero.ward>0||!active)return;
     hero.hp-=Math.max(1,amount-gear[save.armor||4][2]-Arts.defense(hero));
     if(hero.hp<=0){
       if(arena&&revive){
@@ -240,9 +241,9 @@ const Grove=(()=>{
     if(!arena){
       $("goal").textContent=!p.bell?(p.mask&3)===3?"Toque o sino no arco":"Liberte o sino · "+Paths.count(p.mask)+"/2":
         ready()?"Entre pelo arco de ossos":"Atravesse e cace · "+Paths.count(p.mask)+"/6";
-      $("rune").textContent=Paths.fiber(p)+" fibras · "+(p.wins?"Viúva derrotada":"Siga o cristal dourado");
+      $("rune").textContent=Salinas.fiber(save)+" fibras · "+(p.wins?"Viúva derrotada":"Siga o cristal dourado");
     }else{
-      $("goal").textContent=boss.hp<=0?"Nível 30 · Especialização em Vigília":boss.exposed?"Coroa aberta · Dano +45%":
+      $("goal").textContent=boss.hp<=0?"Salinas liberadas · Veja a mochila":boss.exposed?"Coroa aberta · Dano +45%":
         mode==="wind"?["Saia do círculo","Fique no centro","Saia da faixa"][pattern]:"Observe a coroa";
       $("boss").value=Math.max(0,boss.hp);
       $("bossLife").textContent=Math.ceil(100*boss.hp/boss.life)+"%";
