@@ -304,6 +304,59 @@ A cada segunda-feira, à meia-noite local, a regra passa para a próxima da list
 
 Os testes de regras simulam oito Reforjas consecutivas e verificam os talentos, as cores, os limites de uso, a economia e a importação. Os percursos de navegador cobrem um perfil novo, uma gravação da CP08, cancelamento, nova equipagem, perda da carga, invasão, três regras semanais e recarga. Na amostra local de Chromium com WebGL por software a 844 × 390, foram observadas duas texturas e até 58 chamadas de desenho na escolta e 45 nos ecos. A CP10 ainda precisa medir o desempenho sustentado em hardware físico.
 
+## 18. CP10 · Desempenho e recuperação
+
+### Usar o medidor
+
+Em **Ajustes**, ative **Mostrar desempenho**. O número na HUD é a média recente de quadros por segundo. A linha ao lado mostra as últimas 16 leituras, de 0 a 60 FPS, com uma marca em 30 FPS. A resolução indicada é a do desenho interno. O texto e os controles continuam na resolução da tela.
+
+Em uma partida, pressione **P** ou toque na barra de vida para abrir **Ajustes**. O painel mostra a média da partida, o tempo de quadro no percentil 95 e os picos de chamadas de desenho e de texturas. Um P95 de 25 ms indica que 95% dos quadros levaram até cerca de 25 ms. O histograma ocupa cerca de 4 KiB, com intervalos de 1 ms e limite de 1.000 ms. O maior tempo de quadro fica registrado sem esse limite. No modo 2D os contadores de WebGL ficam em branco.
+
+A medição ignora a aba oculta e as pausas do modo solo. A sessão em grupo continua durante os ajustes e o painel informa a latência dos parceiros e o tráfego médio de mensagens recebidas e enviadas. O contador separa solo, anfitrião e convidado. Trocar o perfil gráfico inicia outra medição.
+
+Use **Zerar medição** para isolar uma área e **Baixar relatório** para guardar os números no aparelho. O JSON contém a versão, o perfil, a resolução mais recente e os dados agregados de desempenho. A medição não envia dados a um servidor e não inclui gravações, convites ou identificadores da sala.
+
+### Recuperar progresso
+
+No menu inicial, abra **Atlas → Recuperar uma gravação deste navegador**. A lista aparece quando há uma cópia válida diferente do arquivo atual. Confira classe, nível, XP, fragmentos e Reforjas antes de confirmar. A primeira alteração de uma sessão com progresso salvo preserva a gravação de entrada. Começar um novo jogo ou restaurar uma campanha também guarda o estado anterior. Há duas posições para essas cópias locais e a cópia do formato antigo permanece disponível, quando existir.
+
+**Exportar personagem** continua sendo a forma de levar a campanha a outro aparelho ou de protegê-la antes de limpar o navegador. A restauração aceita o formato da CP01 e os arquivos atuais. JSONs sem os campos da campanha, incluindo relatórios de desempenho, são recusados. Outra aba que gravou progresso impede a substituição da campanha. Se o arquivo principal estiver corrompido, o Atlas permite exportá-lo antes de recuperar uma cópia válida.
+
+### Medidas de referência
+
+A CP10 agrupa as sombras dos atores visíveis, reaproveita a textura existente e descarta instâncias fora da câmera nos lotes maiores da estrada. As matrizes da rua são calculadas na montagem. O descarte respeita as cores originais e só é refeito quando a visão muda. O descarte visual preserva as regras de combate, colisão e recompensa.
+
+Comparação em Chromium com WebGL por software, janela de 1280 × 720, perfil leve e enquadramento fixo. A cena da ponte contém quatro heróis e 30 inimigos. Cada contagem corresponde ao mesmo quadro de referência nas duas versões.
+
+| Cena e medida | CP09 | CP10 |
+|---|---:|---:|
+| Praça inicial, chamadas | 54 | 52 |
+| Praça inicial, triângulos | 37.172 | 26.794 |
+| Ponte, chamadas | 82 | 46 |
+| Ponte, triângulos | 67.976 | 55.932 |
+| Ponte, texturas | 2 | 2 |
+
+O pacote inicial de HTML e scripts locais tem cerca de 1,03 MiB sem compressão. O teste automatizado verifica o limite de 15 MiB. A medição de uma sala local com quatro perfis em 2D indicou aproximadamente 16,4 kB/s de mensagens no anfitrião durante os primeiros três segundos de atividade. O número exclui os cabeçalhos do transporte e depende dos eventos da sala.
+
+**Ensaio de carga.** O teste longo usou a cena otimizada antes da inclusão do painel de desempenho. Parte da execução coincidiu com outras suítes no mesmo ambiente. As duas medições curtas verificaram o jogo completo, com o painel disponível. Todas usaram renderização por software no Chromium.
+
+| Janela e perfil | Duração | Resolução interna ao final | FPS médio | P95 | Máx. chamadas | Máx. texturas |
+|---|---:|---:|---:|---:|---:|---:|
+| 1280 × 720, leve | 10 min | 832 × 468 | 14,8 | 116,7 ms | 46 | 2 |
+| 1280 × 720, leve | 20 s | 832 × 468 | 17,3 | 83,3 ms | 46 | 2 |
+| 1920 × 1080, alto | 20 s | 1920 × 1080 | 6,9 | 166,7 ms | 46 | 2 |
+
+O ensaio longo completou 8.876 quadros. A memória ocupada pelo JavaScript passou de 11,0 MiB para 10,1 MiB, com pico de 17,8 MiB. Esses valores excluem a memória gráfica. O perfil leve respeitou o orçamento de 150 chamadas e reduziu a resolução interna. Os resultados de FPS são específicos deste ambiente.
+
+### Como repetir a validação
+
+- `node --test tests/*.test.js` verifica as regras da campanha, o tamanho inicial, o descarte de instâncias e os cálculos do medidor.
+- `python tests/cp10_browser.py` verifica o Atlas, cancelamento, falta de espaço, gravação concorrente, recuperação, painel em 2D e 3D e retorno da câmera à cena de referência.
+- `python tests/cp04e_carga.py 600 1280 720` mede dez minutos de desenho sintético. Para o perfil alto, use `1920 1080` nas dimensões. O teste precisa de Chromium com WebGL e Playwright para Python. A variável `CHROMIUM` pode indicar o executável.
+- `python tests/cp05_browser.py` mede mensagens do anfitrião em WebRTC local e testa reentrada, recibo e extração.
+
+**Validação em aparelhos físicos pendente.** A meta continua sendo 30 FPS em Android intermediário e 60 FPS em GTX 1050. Para avaliar o desempenho real, registre a resolução interna junto dos tempos de quadro e repita a partida em redes distintas. O ensaio de desenho sintético não simula IA, combate ou internet móvel.
+
 ## Referências técnicas
 
 - [GitHub Pages — hospedagem estática](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)

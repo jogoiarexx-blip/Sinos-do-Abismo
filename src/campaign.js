@@ -50,6 +50,9 @@
     if(!data || typeof data!=="object" || Array.isArray(data) ||
         (data.schemaVersion!==undefined && data.schemaVersion!==VERSION))
       throw Error("Versão de gravação incompatível.");
+    // Um JSON de ajustes ou de desempenho não pode virar um personagem vazio.
+    if(!Object.hasOwn(data,"kills")||!Object.hasOwn(data,"win"))
+      throw Error("Este arquivo não contém uma campanha de Sinos do Abismo.");
     // Migrate by adding defaults; never mutate the source or re-award loot.
     const next={...defaults};
     for(const k of Object.keys(defaults)) if(Object.hasOwn(data,k)) next[k]=data[k];

@@ -518,6 +518,8 @@ function sea(parent,x,y,width,depth) {
   const m=new T.Mesh(new T.PlaneGeometry(width,depth),seaMaterial);
   m.rotation.x=-Math.PI/2;
   m.position.set(x,y,0);
+  // Desenhe o mar depois do chão opaco. O teste de profundidade poupa o shader sob as ilhas.
+  m.renderOrder=1;
   parent.add(m);
 }
 const softShadow=new T.MeshBasicMaterial({color:0x030512,map:softMap,transparent:true,
@@ -857,18 +859,21 @@ function buildStreet() {
     if (facade==="north") buildings.push(mesh);
     if (facade==="south") southBuildings.push(mesh);
     statics.add(mesh);
-    sectors.add(sector,mesh);
+    sectors.add(sector,mesh,items.length>=12&&!renderer.compat?SinosRender.compact(mesh,items):null);
   }
+  statics.updateMatrixWorld(true);
   scene.remove(world);
   world.clear();
 }
 buildStreet();
-const clipping=new T.Frustum(), viewProjection=new T.Matrix4();
+const clipping=new T.Frustum(), viewProjection=new T.Matrix4(), previousStreet=new T.Matrix4();
 function cullStreet(orbit) {
   shore.visible=statics.visible=!fight.active&&!region().active;
   cam.updateMatrixWorld();
   clipping.setFromProjectionMatrix(viewProjection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
-  if (fight.active || region().active) return;
+  if(renderer.compat || fight.active || region().active)return;
+  if(previousStreet.equals(viewProjection))return;
+  previousStreet.copy(viewProjection);
   sectors.cull(clipping);
   // Evita que o casario esconda o herói ao girar para o outro lado da praça.
   particles.hideWindows.value=Number(running && Math.cos(orbit)<-0.3 && hero.p.z<0.5);
@@ -975,23 +980,45 @@ let save = fresh(),
   cool = 0,
   timer = 0,
   hold = false;
-let lastSaved = null, saveReadError=false;
+const recentCopy=key+".antes-restauracao",olderCopy=key+".anterior",legacyCopy=key+".cp04f-backup";
+let lastSaved = null, saveReadError=false, snapshotDue=true;
 try {
   const previous = lastSaved = localStorage.getItem(key);
   const data = JSON.parse(previous);
   if (previous!==null) {
     save = SinosCampaign.decode(previous,fresh());
-    if (data.schemaVersion===undefined && !localStorage.getItem(key+".cp04f-backup"))
-      localStorage.setItem(key+".cp04f-backup",previous);
+    if (data.schemaVersion===undefined && !localStorage.getItem(legacyCopy))
+      localStorage.setItem(legacyCopy,previous);
   }
 } catch {saveReadError=true;}
 if (save.win) save.rescued = true;
-// Uma escrita por operação. O saldo e o recibo sempre pertencem ao mesmo save.
-function writeState(next) {
-  if (saveReadError || localStorage.getItem(key) !== lastSaved) throw new Error("stale");
-  const raw = JSON.stringify(next);
+function tryCampaign(raw){
+  if(!raw)return null;
+  try{return SinosCampaign.decode(raw,fresh());}catch{return null;}
+}
+// Protege a entrada da sessão e cada substituição manual. O salvamento durante
+// o combate continua fazendo uma única escrita com a recompensa e o recibo.
+function replaceCampaign(raw,backup){
+  if(localStorage.getItem(key)!==lastSaved)throw Error("stale");
+  if(raw===lastSaved)return;
+  if(backup&&lastSaved!==null){
+    if(saveReadError){
+      localStorage.setItem(key+".ilegivel",lastSaved);
+    }else{
+      const previous=localStorage.getItem(recentCopy);
+      if(previous!==lastSaved){
+        if(tryCampaign(previous))localStorage.setItem(olderCopy,previous);
+        localStorage.setItem(recentCopy,lastSaved);
+      }
+    }
+  }
   localStorage.setItem(key,raw);
-  lastSaved = raw;
+  lastSaved=raw;
+  snapshotDue=false;
+}
+function writeState(next) {
+  if(saveReadError)throw Error("stale");
+  replaceCampaign(JSON.stringify(next),snapshotDue);
 }
 function persist() {
   try {
@@ -1550,12 +1577,20 @@ function ui() {
   $("reset").hidden = !(save.kills || save.win || save.duoKills);
 }
 function start(reset) {
+  resetMetrics();
   clear();
   lockSignal=-1;
   lock.scale.setScalar(1);
   if (reset) {
-    save = fresh();
-    persist();
+    const next=fresh();
+    try{
+      replaceCampaign(JSON.stringify(next),true);
+      save=next;
+    }catch(error){
+      openAtlas();
+      showRestoreError(error);
+      return;
+    }
   }
   updateStory();
   dash = recovery = hits = runeWait = viewTime = 0;
@@ -1592,7 +1627,7 @@ function start(reset) {
 }
 $("play").onclick = () => {if(saveReadError) return openAtlas(); start(false);};
 $("reset").onclick = () => {
-  if (confirm("Apagar o progresso e reiniciar?")) start(true);
+  if (!saveReadError && confirm("Começar um novo jogo? Uma cópia do progresso atual ficará no Atlas deste navegador.")) start(true);
 };
 function clear() {
   buffer=0;
@@ -2499,7 +2534,7 @@ function rebuildCrowd(roots) {
   cast=roots.map(root=>({root,parts:[]}));
   if (roots.length<3) return;
   for (const item of cast) item.root.traverse(mesh=>{
-    if (!mesh.isMesh || mesh.material.transparent) return;
+    if (!mesh.isMesh || (mesh.material.transparent && mesh.material!==softShadow)) return;
     const name=mesh.geometry.id+"/"+mesh.material.id;
     if (!byPart.has(name)) byPart.set(name,[]);
     byPart.get(name).push({mesh,item});
@@ -2508,6 +2543,7 @@ function rebuildCrowd(roots) {
     if (items.length<2) continue;
     const {geometry,material}=items[0].mesh;
     const batch=new T.InstancedMesh(geometry,material,items.length);
+    if(material===softShadow)batch.renderOrder=-1;
     batch.frustumCulled=false;
     batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
     for (const {item,mesh} of items) {
@@ -2518,10 +2554,23 @@ function rebuildCrowd(roots) {
     crowd.add(batch);
   }
 }
+// A cena tem transformada identidade. Atualizamos uma vez por quadro apenas as
+// raízes visíveis. As matrizes da rua e dos lotes são fixas em coordenadas globais.
+if(!renderer.compat)scene.matrixWorldAutoUpdate=false;
+const frameRoots=[];
 function updateCrowd() {
   if (renderer.compat) return;
-  const roots=scene.children.filter(o=>o.userData.fighter && (o.visible || o.userData.pooled));
-  if (roots.length!==cast.length || roots.some((o,i)=>o!==cast[i].root)) rebuildCrowd(roots);
+  const roots=frameRoots;
+  roots.length=0;
+  let changed=false;
+  for(const o of scene.children){
+    if(o.userData.fighter && (o.visible || o.userData.pooled)){
+      if(cast[roots.length]?.root!==o)changed=true;
+      roots.push(o);
+    }
+    if(o.visible && o!==statics && o!==crowd)o.updateMatrixWorld();
+  }
+  if (changed||roots.length!==cast.length) rebuildCrowd(roots);
   if (!groups.length) return;
   for (const batch of groups) batch.count=0;
   for (const item of cast) {
@@ -2529,7 +2578,6 @@ function updateCrowd() {
     if(!root.visible)continue;
     crowdSphere.center.copy(root.position);
     if (!clipping.intersectsSphere(crowdSphere)) continue;
-    root.updateMatrixWorld();
     for(const [mesh,batch] of item.parts) {
       if (!mesh.visible) continue;
       let parent=mesh.parent;
@@ -2544,7 +2592,22 @@ function updateCrowd() {
 }
 // A interface usa pixels CSS. Somente a superfície do jogo muda de resolução.
 let qualityScale=1, elapsedFrames=0, elapsedMs=0, fastRuns=0;
-const sample={fps:0,ms:0,calls:0,bytes:0,traffic:0};
+const metrics=SinosMetrics.create(),sample={fps:0,bytes:0};
+const historyFPS=[];
+let previousMode="",measuredWidth=0,measuredHeight=0;
+function clearGraph(){
+  historyFPS.length=0;
+  $("frameLine").setAttribute("points","");
+  $("meterText").removeAttribute("data-slow");
+}
+function resetMetrics(){
+  metrics.reset();
+  clearGraph();
+  $("meterValue").textContent="Medindo…";
+  previousMode="";
+  sample.fps=sample.bytes=elapsedFrames=elapsedMs=fastRuns=0;
+}
+document.addEventListener("visibilitychange",()=>{previousMode="";});
 function pixelRatio() {
   const area=innerWidth*innerHeight;
   const cap=options.video==="low"?921600:renderer.compat?1440000:2600000;
@@ -2554,20 +2617,37 @@ function resize() {
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(innerWidth, innerHeight);
 }
-function frameBudget(seconds) {
-  if (seconds<=0 || seconds>.5 || document.hidden) return;
-  elapsedMs+=seconds*1000;
-  elapsedFrames++;
-  if (elapsedMs<1250) return;
-  sample.ms=elapsedMs/elapsedFrames;
-  sample.fps=1000/sample.ms;
-  sample.traffic=sample.bytes/elapsedMs;
-  if (options.meter || $("prefs").open) showMeter();
+function frameBudget(seconds,paused) {
+  const active=running&&!document.hidden&&!(duo.active?duo.paused:paused);
+  const mode=active?(duo.active?(duo.host?"host":"guest"):"solo"):"";
+  const bytes=sample.bytes;
   sample.bytes=0;
-  elapsedFrames=elapsedMs=0;
-  const adaptive=options.video==="auto" || options.video==="low";
-  if (!adaptive || !running || document.querySelector("dialog[open]")) return;
+  // Não misture o intervalo do menu, da troca de sessão ou da aba oculta.
+  if(!mode||mode!==previousMode||seconds<=0){
+    if(mode&&mode!==previousMode)elapsedMs=elapsedFrames=0;
+    previousMode=mode;
+    return;
+  }
+  const ms=seconds*1000;
+  metrics.add(mode,ms,renderer.info,bytes);
+  measuredWidth=renderer.domElement.width;
+  measuredHeight=renderer.domElement.height;
+  elapsedMs+=ms;
+  elapsedFrames++;
+  if(elapsedMs<1250)return;
+  sample.fps=elapsedFrames*1000/elapsedMs;
   const target=matchMedia("(pointer:coarse)").matches || options.video==="low"?30:60;
+  if(options.meter){
+    // Dezesseis medições recentes, na escala de 0 a 60 FPS. Sem superfícies WebGL adicionais.
+    historyFPS.push(Math.min(60,sample.fps));
+    if(historyFPS.length>16)historyFPS.shift();
+    $("frameLine").setAttribute("points",historyFPS.map((n,i)=>
+      (47-3*(historyFPS.length-1-i))+","+(13-n/5).toFixed(1)).join(" "));
+    $("meterText").toggleAttribute("data-slow",sample.fps<target*.77);
+  }
+  if(options.meter||$("prefs").open)showMeter();
+  elapsedFrames=elapsedMs=0;
+  if(options.video==="high"||paused)return;
   fastRuns=sample.fps>target*.95?fastRuns+1:0;
   const old=qualityScale;
   if (sample.fps<target*.77) qualityScale=Math.max(.65,qualityScale-.1);
@@ -2581,16 +2661,17 @@ let last = 0;
 function frame(ms) {
   let t = ms / 1000,
     dt = Math.min(0.05, t - last);
-  frameBudget(t-last);
+  const paused=!!document.querySelector("dialog[open]");
+  frameBudget(t-last,paused);
   last = t;
   lock.rotation.y = reduced.matches ? 0 : t * 3;
-  if (viewTime > 0 && running && !duo.active && !document.querySelector("dialog[open]")) {
+  if (viewTime > 0 && running && !duo.active && !paused) {
     viewTime = Math.max(0, viewTime - dt);
     tide.position.y = -0.97 + 1.66 * Math.min(1, viewTime / 2);
     arrow.visible = false;
     clear();
   } else if (duo.active) duoFrame(dt, t);
-  else if (running && !document.querySelector("dialog[open]")) tick(dt, t);
+  else if (running && !paused) tick(dt, t);
   else arrow.visible = false;
   buffer=Math.max(0,buffer-dt);
   Arts.frame(dt);
@@ -2637,7 +2718,7 @@ function frame(ms) {
     arc.material.opacity=Math.min(.74,(swing-.18)*3.4);
   }
   for(const m of region().active?region().targets():duo.active ? duo.foes : mobs) {
-    if (!m.meter || m.hp<=0) continue;
+    if (!m.meter || m.hp<=0 || !m.root.visible) continue;
     m.meter.quaternion.copy(m.root.quaternion).invert().multiply(cam.quaternion);
     m.bar.position.x=(m.bar.scale.x-1.15)*.5;
   }
@@ -2645,7 +2726,6 @@ function frame(ms) {
   particles.sparks.value.geometry.setDrawRange(0,particles.lamps.value+extras);
   updateCrowd();
   renderer.render(scene, cam);
-  sample.calls=renderer.info.render.calls;
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -3806,27 +3886,54 @@ function openPrefs() {
     "Use o direcional para andar. Toque em Ir para seguir o objetivo e na barra de vida para abrir os ajustes.":
     "WASD ou clique para andar · Espaço ataca · F usa a técnica · Shift esquiva · Q cura · E interage · I mochila · R gira · P ajustes";
   $("prefStatus").textContent=duo.active?"A expedição em grupo continua durante os ajustes.":"";
-  showMeter();
   $("prefs").showModal();
+  showMeter();
   $("prefs").scrollTop=0;
 }
-function showMeter() {
-  const fps=sample.fps?Math.round(sample.fps)+" FPS":"Medindo…";
-  const size=renderer.domElement.width+"×"+renderer.domElement.height;
-  if (options.meter) $("meterText").textContent=fps+" · "+size;
-  if (renderer.compat) $("perfReadout").textContent="Canvas 2D · "+size+" · "+fps+" · WebGL indisponível";
-  else $("perfReadout").textContent=fps+" · "+size+" · "+sample.calls+" chamadas de desenho · "+
-    renderer.info.memory.textures+" texturas";
-  if(duo.active)$("perfReadout").textContent+=" · "+sample.traffic.toFixed(1)+" kB/s · "+
-    Room.peers().map(p=>"J"+(p.slot+1)+" "+(p.rtt===undefined?"…":p.rtt+" ms")).join(" · ");
+function downloadJSON(raw,name){
+  const url=URL.createObjectURL(new Blob([raw],{type:"application/json"}));
+  const a=document.createElement("a");
+  a.href=url;a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+function showMeter() {
+  const size=renderer.domElement.width+"×"+renderer.domElement.height;
+  if(options.meter)$("meterValue").textContent=(sample.fps?Math.round(sample.fps)+" FPS":"Medindo…")+" · "+size;
+  if(!$("prefs").open)return;
+  const data=metrics.read(),seconds=Math.floor(data?.seconds||0);
+  $("perfTime").textContent=Math.floor(seconds/60)+" min "+String(seconds%60).padStart(2,"0")+" s";
+  $("perfFPS").textContent=data?data.fps.toFixed(1).replace(".",","):"—";
+  $("perfP95").textContent=data?(data.p95ms===1000?"≥1000":data.p95ms):"—";
+  $("perfCalls").textContent=data&&!renderer.compat?data.peakCalls:"—";
+  $("perfTextures").textContent=data&&!renderer.compat?data.peakTextures:"—";
+  $("perfReset").disabled=$("perfExport").disabled=!data;
+  let desc=(renderer.compat?"Canvas 2D":"WebGL")+" · "+(data?measuredWidth+"×"+measuredHeight:size);
+  if(!data)desc+=" · Jogue para medir. O relatório fica no seu dispositivo.";
+  else {
+    if(!renderer.compat)desc+=" · até "+data.peakTriangles.toLocaleString("pt-BR")+" triângulos";
+    if(data.mode!=="solo")desc+=" · "+(data.mode==="host"?"Anfitrião":"Convidado")+" · "+data.trafficKBps.toFixed(1)+" kB/s";
+    if(duo.active)desc+=" · "+Room.peers().map(p=>"J"+(p.slot+1)+" "+(p.rtt===undefined?"…":p.rtt+" ms")).join(" · ");
+    desc+=data.p95ms===1000?". O P95 atingiu o limite de 1 segundo.":
+      ". 95% dos quadros levaram até cerca de "+data.p95ms+" ms.";
+  }
+  $("perfDetail").textContent=desc;
+}
+$("perfReset").onclick=()=>{resetMetrics();showMeter();};
+$("perfExport").onclick=()=>{
+  const data=metrics.read();
+  if(!data)return;
+  const report={version:"CP10",profile:options.video,renderer:renderer.compat?"2D":"WebGL",
+    resolution:[measuredWidth,measuredHeight],...data};
+  downloadJSON(JSON.stringify(report,null,2),"sinos-do-abismo-desempenho.json");
+};
 $("openPrefs").onclick=$("inPrefs").onclick=openPrefs;
 $("leavePrefs").onclick=()=>$("prefs").close();
 $("prefs").onchange=e=>{
   const k=e.target.id;
   if (!Object.hasOwn(options,k)) return;
   options[k]=typeof options[k]==="boolean"?e.target.checked:k==="zoom"?Number(e.target.value):e.target.value;
-  if (k==="video") {qualityScale=1;fastRuns=0;resize();}
+  if (k==="video") {resetMetrics();qualityScale=1;resize();}
+  if (k==="meter"&&!options.meter)clearGraph();
   if (k==="vibration") buzz(25);
   if (k==="mute" && chime && options.mute) chime.suspend().catch(()=>{});
   try {localStorage.setItem(prefKey,JSON.stringify(options));}
@@ -3852,6 +3959,7 @@ function openAtlas() {
   $("atlasStatus").textContent=saveReadError?"A gravação não pôde ser lida. Exporte o original ou restaure um backup válido.":"";
   $("atlasImport").disabled=running;
   $("atlasFile").disabled=running;
+  listCopies();
   Chronicle.atlas();
   Seasons.atlas();
   $("atlasRegions").replaceChildren(...SinosCampaign.regions.map((r,index)=>{
@@ -3875,28 +3983,67 @@ $("atlasExport").onclick=()=>{
   try {
     const raw=localStorage.getItem(key);
     if(!raw) throw Error("Ainda não existe uma campanha gravada.");
-    const url=URL.createObjectURL(new Blob([raw],{type:"application/json"}));
-    const a=document.createElement("a");
-    a.href=url; a.download="sinos-do-abismo-personagem.json"; a.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    downloadJSON(raw,"sinos-do-abismo-personagem.json");
     $("atlasStatus").textContent="Backup solicitado ao navegador.";
   } catch(e) {$("atlasStatus").textContent=e.message;}
 };
+function campaignLabel(next){
+  const p=SinosCampaign.progression(next);
+  return Paths.roles[next.path.role].name+" · nível "+p.level+" · "+p.xp.toLocaleString("pt-BR")+" XP · "+
+    next.fragments+(next.fragments===1?" fragmento":" fragmentos")+" · Reforja "+next.legacy.cycles;
+}
+function showRestoreError(error){
+  const message=error.message==="stale"?"Outra aba alterou a campanha. Recarregue antes de continuar.":
+    error.name==="QuotaExceededError"?"Sem espaço para salvar a cópia. Exporte seu personagem.":
+    error instanceof SyntaxError?"Arquivo JSON incompleto ou inválido.":error.message;
+  $("atlasStatus").textContent="Não restaurado: "+message;
+}
+function restoreCampaign(raw){
+  const next=SinosCampaign.decode(raw,fresh());
+  if(running||duo.active||link||!$("atlas").open)throw Error("Abra o Atlas pelo menu antes de restaurar.");
+  if(!confirm("Restaurar "+campaignLabel(next)+"? Uma cópia da gravação atual ficará neste navegador."))return;
+  replaceCampaign(JSON.stringify(next),true);
+  // O evento pagehide ainda pode descarregar o relógio de uma caravana anterior.
+  save=next;
+  location.reload();
+}
+function listCopies(){
+  const list=$("copyList"),panel=$("saveCopies");
+  panel.hidden=true;
+  panel.open=false;
+  list.replaceChildren();
+  if(running)return;
+  const seen=new Set([lastSaved]);
+  for(const [slot,title] of [[recentCopy,"Cópia recente"],[olderCopy,"Cópia anterior"],[legacyCopy,"Antes da migração"]]){
+    let raw;
+    try{raw=localStorage.getItem(slot);}catch{return;}
+    if(!raw||seen.has(raw))continue;
+    const next=tryCampaign(raw);
+    if(!next)continue;
+    seen.add(raw);
+    const button=document.createElement("button"),info=document.createElement("span");
+    button.textContent=title;
+    info.textContent=campaignLabel(next);
+    button.append(info);
+    button.onclick=()=>{
+      try{
+        if(localStorage.getItem(slot)!==raw)throw Error("stale");
+        restoreCampaign(raw);
+      }catch(error){showRestoreError(error);}
+    };
+    list.append(button);
+  }
+  panel.hidden=!list.childElementCount;
+  panel.open=saveReadError&&!panel.hidden;
+}
 $("atlasImport").onclick=()=>$("atlasFile").click();
 $("atlasFile").onchange=async e=>{
-  const file=e.target.files[0]; e.target.value="";
-  if(!file || running || duo.active || link) return;
-  try {
-    if(file.size>256*1024) throw Error("Arquivo de gravação muito grande.");
-    const next=SinosCampaign.decode(await file.text(),fresh());
-    if(running || duo.active || link) throw Error("Volte ao menu antes de restaurar.");
-    if(!confirm("Restaurar "+Paths.roles[next.path.role].name+" — nível "+SinosCampaign.progression(next).level+"? O progresso atual será substituído; uma cópia será preservada neste navegador.")) return;
-    const raw=localStorage.getItem(key);
-    if(raw!==lastSaved) throw Error("Outra aba modificou o progresso. Recarregue antes de restaurar.");
-    if(raw!==null) localStorage.setItem(key+".antes-restauracao",raw);
-    localStorage.setItem(key,JSON.stringify(next));
-    location.reload();
-  } catch(error) {$("atlasStatus").textContent="Não restaurado: "+error.message;}
+  const file=e.target.files[0];e.target.value="";
+  if(!file||running||duo.active||link)return;
+  try{
+    if(file.size>256*1024)throw Error("Arquivo de gravação muito grande.");
+    restoreCampaign(await file.text());
+  }catch(error){showRestoreError(error);}
 };
 // Compile the visible initial scene outside the first input path. Other regions
 // can reuse the same cache; the Canvas fallback never attempts GPU compilation.
