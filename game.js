@@ -270,6 +270,7 @@ function paintVigil(canvas,c) {
     }
     if(duo.active) for(const a of duo.allies)if(a.root.visible)knight(a,"ally");
     Chronicle.draw({c,disc,upright,shape,glow,jewel});
+    Seasons.draw({disc,jewel});
     Arts.draw(c,disc,upright,shape);
     if(hero.root.visible) knight(hero,"hero");
     if(arrow.visible) {
@@ -419,6 +420,15 @@ function paving(parent,x,z,w,d,arena=false,orchard=false) {
         color.b+=light*.38;
         color.r+=light*(orchard===1?.45:.02);
       }
+    }else if(orchard==="convoy"){
+      const edge=Math.abs(v)-6;
+      color.set(0x556883).multiplyScalar(.76+.16*grain()+.13*Math.cos(u*1.7+v));
+      for(let lamp=-8;lamp<=8;lamp+=4){
+        warm(.95*pool(u-lamp,edge,3.84));
+        shadow(u-lamp,edge,1.12);
+      }
+      for(const track of [-3.65,0,3.65])color.multiplyScalar(1-.32*pool(0,Math.abs(v-track)-.83,.36));
+      warm(.45*pool(u-8,0,3.7));
     }else if(orchard==="salt"){
       const r=Math.hypot(u,v);
       color.set(arena?0x518799:0x86c5d1);
@@ -934,6 +944,7 @@ const hero = actor(),
     path:Paths.fresh(),
     salt:Salinas.fresh(),
     finale:Finale.fresh(),
+    legacy:Legacy.fresh(),
     caveMask:0,
     kills: 0,
     guardians: 0,
@@ -1178,7 +1189,7 @@ function dodge() {
   dz = Math.cos(a);
   target = null;
   dash = 0.22;
-  recovery = SaltKit.cooldown();
+  recovery = SaltKit.cooldown()-(save.legacy.talent===2?.4:0);
 }
 $("dodge").onclick = dodge;
 function dashLabel() {
@@ -1255,7 +1266,7 @@ const encounters = [
   [43, 0, "Capitão da eclusa", 260, 6],
 ];
 const xp = () => SinosCampaign.legacyXP(save);
-const level = () => SinosCampaign.legacyLevel(save);
+const level = () => save.legacy.cycles?Math.min(4,campaignProgress().level):SinosCampaign.legacyLevel(save);
 const campaignProgress=()=>SinosCampaign.progression(save);
 const coins=()=>SinosCampaign.balance(save);
 const owned = () => [
@@ -1337,7 +1348,7 @@ function showGear() {
   $("bagAtlas").disabled=duo.active || fight.active;
   $("loot").textContent = lootCount() ?
     "Bronze × "+lootCount()+" · Molde da Eclusa · Fragmentos × "+save.fragments+
-    (save.pending?" · 1 em risco":"") : "";
+    (save.pending?" · 1 em risco":"") : save.fragments?"Fragmentos × "+save.fragments:"";
   $("archive").hidden=!save.guardians;
   $("archive").textContent="Memórias "+Finale.count(save)+"/6 · "+(save.memory?
     (save.contract?"O segundo avental foi entregue a Iara.":"Leve a gravação de Nilo a Iara."):
@@ -1348,7 +1359,7 @@ function showGear() {
   if (gain>0) $("gearNote").textContent="Arma disponível com +"+gain+" ATQ sobre a atual";
   $("power").textContent =
     "Ataque " +
-    (equipment(save.weapon)[2]+Arts.extra(hero)) +
+    (equipment(save.weapon)[2]+Arts.extra(hero)+(save.legacy.talent===1?5:0)) +
     " · Defesa " +
     (gear[save.armor || 4][2]+Arts.defense(hero)) +
     " · " +
@@ -1421,6 +1432,10 @@ function defeatFoe(m){
   const {hunt,label}=Hunt.reward(save.hunt,m.slot,m.repeat);
   const patch={hunt};
   let msg=label;
+  if(save.legacy.cycles&&m.repeat){
+    const gain=SinosCampaign.progression({...save,hunt}).xp-campaignProgress().xp;
+    msg=label.replace(/ · \+\d+ XP$/,"")+(gain?" · +"+gain+" XP":"");
+  }
   if(!m.repeat){
     if(m.side!==undefined){
       const old=save.caveMask, mask=patch.caveMask=old|(1<<m.side);
@@ -1487,6 +1502,7 @@ function spawnMarsh() {
 }
 function ui() {
   const progress=campaignProgress();
+  SaltKit.syncLevel(progress.level);
   $("level").textContent = progress.level;
   $("level").parentElement.setAttribute("aria-label","Nível "+progress.level);
   $("hp").style.width = hero.hp + "%";
@@ -1617,13 +1633,13 @@ function heal() {
   }
   if (save.potions && hero.hp < 100) {
     if (save.pending) {
-      const hp=Math.min(100,hero.hp+45);
+      const hp=Math.min(100,hero.hp+(save.legacy.talent===3?65:45));
       return commitProgress({pending:{...save.pending,hp},potions:save.potions-1},()=>{
         hero.hp=hp;
         ui();
       });
     }
-    hero.hp = Math.min(100, hero.hp + 45);
+    hero.hp = Math.min(100, hero.hp + (save.legacy.talent===3?65:45));
     save.potions--;
     persist();
     ui();
@@ -1795,7 +1811,7 @@ function hitSolo(m,factor=1,bonus=0) {
   const previous=m.hp,p=hero.p;
   const rear=m===guardian && fight.exposed>0 &&
     (p.x-m.p.x)*Math.sin(m.root.rotation.y)+(p.z-m.p.z)*Math.cos(m.root.rotation.y)<0;
-  const attack=equipment(save.weapon)[2]+(level()-1)*2+Arts.extra(hero);
+  const attack=equipment(save.weapon)[2]+(level()-1)*2+Arts.extra(hero)+(save.legacy.talent===1?5:0);
   m.hp-=Math.floor(attack*factor*(rear?1.25:1)*((m.widow||m.twin||m.finalBoss)&&m.exposed?1.45:1))+bonus;
   if(factor===1){
     Arts.gain(hero);Arts.shot(m);runeHit(m);
@@ -1811,6 +1827,7 @@ function hitSolo(m,factor=1,bonus=0) {
   return false;
 }
 function tick(dt, t) {
+  Seasons.tick(dt);
   SaltKit.tick(dt);
   if(SaltWorld.flying)return SaltWorld.tick(dt,t);
   hero.ward=Math.max(0,hero.ward-dt);
@@ -2579,6 +2596,7 @@ function frame(ms) {
   Arts.frame(dt);
   SaltKit.frame();
   Chronicle.frame(t);
+  Seasons.frame(t);
   visualSignals(dt);
   const inGallery=lockRun()?gallery.visible:fight.active && fight.state==="gallery";
   let aspect = innerWidth / innerHeight,
@@ -3835,6 +3853,7 @@ function openAtlas() {
   $("atlasImport").disabled=running;
   $("atlasFile").disabled=running;
   Chronicle.atlas();
+  Seasons.atlas();
   $("atlasRegions").replaceChildren(...SinosCampaign.regions.map((r,index)=>{
     const a=document.createElement("article");
     a.className="atlasRegion";
@@ -4036,4 +4055,5 @@ Grove.init();
 SaltKit.init();
 SaltWorld.init();
 Chronicle.init();
-function region(){return LastWorld.active?LastWorld:SaltWorld.active?SaltWorld:Grove;}
+Seasons.init();
+function region(){return Convoy.active?Convoy:LastWorld.active?LastWorld:SaltWorld.active?SaltWorld:Grove;}

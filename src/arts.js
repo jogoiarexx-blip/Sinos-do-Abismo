@@ -175,7 +175,7 @@ const Arts=(()=>{
   }
   const reach=a=>Paths.range(a.role,a.spec);
   const extra=a=>a.relic===2?9:0;
-  const defense=a=>a.relic===1?2:0;
+  const defense=a=>(a.relic===1?2:0)+(a===hero&&!duo.active&&save.legacy.talent===4?2:0);
   function gain(a){
     const aimed=a.role===2&&a.aimX!==null&&Math.hypot(a.p.x-a.aimX,a.p.z-a.aimZ)>=2;
     a.focus=Math.min(4,a.focus+(aimed?2:1));a.aimX=a.p.x;a.aimZ=a.p.z;
@@ -264,7 +264,7 @@ const Arts=(()=>{
     if(!running||viewTime||document.querySelector("dialog[open]"))return;
     if(lockRun())return requestRaid("skill");
     if(duo.active||save.pending)return;
-    cast(hero,region().active?region().targets():fight.active?[guardian]:mobs,(b,k,n)=>hitSolo(b,k,n));
+    cast(hero,region().active?region().targets():fight.active?[guardian]:mobs,(b,k,n)=>hitSolo(b,k*(save.legacy.talent===5?1.25:1),n));
   }
   function draw(c,disc,upright,shape){
     if(burst?.visible)disc(burst.position.x,burst.position.z,burst.scale.x,null,roles[hero.role].tint,.13);

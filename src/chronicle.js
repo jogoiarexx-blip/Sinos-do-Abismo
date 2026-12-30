@@ -80,7 +80,7 @@ const Chronicle=(()=>{
     else $("memories").scrollTop=0;
   }
   function location(){
-    if(!region().active||region().arena||SaltWorld.flying)return 0;
+    if(!region().active||Convoy.active||region().arena||SaltWorld.flying)return 0;
     const id=LastWorld.active?3+LastWorld.index:SaltWorld.active?2:1;
     return !Finale.found(save,id)&&Finale.eligible(save,id)?id:0;
   }
