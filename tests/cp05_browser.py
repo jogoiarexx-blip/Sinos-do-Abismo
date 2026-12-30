@@ -54,6 +54,10 @@ def quartet(pages):
         page.click("#class"+str(i))
         page.click("#roleSave")
     offers = connect(pages,"lock")
+    host.wait_for_function('metrics.read()?.mode==="host" && metrics.read().seconds>=3')
+    stats=host.evaluate("metrics.read()")
+    assert stats["trafficKBps"]>0 and stats["frames"]>0
+    print("Anfitrião com quatro jogadores",stats)
     for page in pages:
         assert page.evaluate("guardian.hp===17700 && raidLife===17700")
         assert page.evaluate("duo.players.map(a=>a.role)")==[0,1,2,3]

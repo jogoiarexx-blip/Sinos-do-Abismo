@@ -37,7 +37,7 @@ def run(seconds, width, height):
           hero.p.set(19,0,0);
           const actors=Array.from({length:33},(_,i)=>actor(i>=3));
           for (let i=3;i<33;i++) warning(actors[i]);
-          window.measure={frames:[],peak:0,draws:0,textures:0,start:0,end:0};
+          window.measure={frames:[],triangles:0,peak:0,draws:0,textures:0,start:0,end:0};
           function step(time) {
             actors.forEach((a,i)=>{
               const phase=i*2.4+time*.0002,d=2.1+i*.13;
@@ -51,11 +51,15 @@ def run(seconds, width, height):
             const m=window.measure;
             if (m.start) {
               m.frames.push(time-m.end);
+              m.triangles=Math.max(m.triangles,renderer.info.render.triangles);
               m.draws=Math.max(m.draws,renderer.info.render.calls);
               m.textures=Math.max(m.textures,renderer.info.memory.textures);
               m.peak=Math.max(m.peak,performance.memory?.usedJSHeapSize||0);
               m.end=time;
-            } else if (time>3000) m.start=m.end=time;
+            } else if (time>3000) {
+              m.initial=performance.memory?.usedJSHeapSize||0;
+              m.start=m.end=time;
+            }
             requestAnimationFrame(step);
           }
           requestAnimationFrame(step);
@@ -66,14 +70,16 @@ def run(seconds, width, height):
           frames.sort((a,b)=>a-b);
           return {seconds:(end-start)/1000,frames:frames.length,fps:frames.length*1000/(end-start),
             median:frames[Math.floor(frames.length/2)],p95:frames[Math.floor(frames.length*.95)],
-            maxDraws:draws,maxTextures:textures,jsHeapPeak:peak,
+            maxDraws:draws,maxTextures:textures,maxTriangles:measure.triangles,
+            jsHeapStart:measure.initial,jsHeapPeak:peak,jsHeapEnd:performance.memory?.usedJSHeapSize||0,
             profile:options.video,resolution:[renderer.domElement.width,renderer.domElement.height]};
         }""")
         print(json.dumps(result))
         browser.close()
         server.shutdown()
         assert not errors, errors
-        assert result["maxDraws"] <= 150, result
+        assert 0 < result["maxDraws"] <= 150, result
+        assert 0 < result["maxTextures"] <= 2, result
 
 
 if __name__ == "__main__":
