@@ -15,6 +15,7 @@
   const paths=typeof module!=="undefined"?require("./paths.js"):root.Paths;
   const salt=typeof module!=="undefined"?require("./salinas.js"):root.Salinas;
   const finale=typeof module!=="undefined"?require("./finale.js"):root.Finale;
+  const legacy=typeof module!=="undefined"?require("./legacy.js"):root.Legacy;
   const MAX_LEVEL=100, VERSION=1;
   const requiredXP = n => 100 + 25*n + 5*n*n;
   const thresholds=[0,0];
@@ -27,9 +28,13 @@
   }
   function progression(s) {
     // Award repeatable XP from already persisted victories; no separate reward counter.
-    const xp=thresholds[finale.peak(s,salt.milestone(s))]+(s.salt?.wins>1?400*(s.salt.wins-1):0)+
+    let xp=thresholds[finale.peak(s,salt.milestone(s))]+(s.salt?.wins>1?400*(s.salt.wins-1):0)+
       (s.path?.wins>1?300*(s.path.wins-1):0)+legacyXP(s)+(s.caveMask?marsh.xp(s.caveMask):0)+
       100*(count(s.guardians)+count(s.assists))+75*Number(!!s.contract);
+    if(s.legacy?.cycles){
+      const n=legacy.units(s),rank=1+Math.floor(n/20);
+      xp=thresholds[rank]+Math.floor(requiredXP(rank)*(n%20)/20);
+    }
     let level=1;
     while(level<MAX_LEVEL && xp>=thresholds[level+1]) level++;
     const earned=xp-thresholds[level], needed=level===MAX_LEVEL?0:requiredXP(level);
@@ -75,7 +80,7 @@
     if(defaults.salt&&!Object.hasOwn(data,"salt"))next.salt=salt.fresh();
     if(defaults.path){
       if(!Object.hasOwn(data,"path"))next.path=paths.fresh();
-      next.path=paths.read(next,progression({...next,salt:null,finale:null}).level);
+      next.path=paths.read(next,progression({...next,salt:null,finale:null,legacy:null}).level);
     }
     if(defaults.salt){
       next.salt=salt.read(next);
@@ -84,6 +89,12 @@
       if(!Object.hasOwn(data,"finale"))next.finale=finale.fresh();
       next.finale=finale.read(next);
     }
+    if(defaults.legacy){
+      if(!Object.hasOwn(data,"legacy"))next.legacy=legacy.fresh();
+      next.legacy=legacy.read(next,progression({...next,legacy:null}).level);
+      if(next.legacy.cycles&&progression(next).level<30&&next.path.specs.some(Boolean))
+        throw Error("A especialização exige o nível 30 neste ciclo.");
+    }
     if(next.salt?.wings&&balance(next)<0)throw Error("Saldo insuficiente para as asas.");
     if(next.win) next.rescued=true;
     if(next.win && data.weapon===undefined) next.weapon=1;
@@ -91,7 +102,7 @@
     return next;
   }
   function balance(s){
-    return finale.coins(s.finale)+salt.coins(s.salt)+paths.coins(s.path)+(s.hunt?.sales||0)+marsh.reward(s.caveMask||0)+
+    return legacy.coins(s.legacy)+finale.coins(s.finale)+salt.coins(s.salt)+paths.coins(s.path)+(s.hunt?.sales||0)+marsh.reward(s.caveMask||0)+
       Number(s.contract)*150+(s.guardians+s.assists)*300+s.duoKills*25+s.kills*25+
       Number(s.win)*100+s.fallen.length*40-s.spent;
   }

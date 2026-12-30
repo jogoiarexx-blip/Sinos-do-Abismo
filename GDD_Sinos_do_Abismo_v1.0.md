@@ -258,7 +258,51 @@ Ao vencer os Gêmeos de Cal nas Salinas, use **Abrir Atlas** na praça ou **Atla
 
 **Verificação.** O teste de navegador da CP08 parte de gravações independentes da CP07 e percorre os três mapas com as quatro classes. Verifica os finais, a recuperação de memórias após adiar, a recarga e a estabilidade dos recursos ao repetir viagens. O teste de regras cobre importação, progressão, pagamento e intervalo de revanche. Cada cenário é montado na primeira visita e reutiliza piso, sombra e água. O ensaio em Chromium com WebGL por software a 844 × 390 manteve duas texturas nas arenas. As medições de FPS em aparelhos físicos seguem pendentes.
 
-A CP09 prevê a reforja, as caravanas e as expedições finais. Ao recomeçar, o personagem deverá conservar a coleção e ter uma arma disponível.
+## 17. CP09 · Legado de Vigília
+
+Em **Atlas → Legado de Vigília**, consulte as três atividades no menu ou em **Mochila → Atlas**. Para iniciar uma viagem, mudar de talento ou confirmar a Reforja, use o menu ou volte à praça. A CP09 oferece essas atividades no modo solo. As salas cooperativas continuam disponíveis na ponte e na Eclusa.
+
+### Reforja
+
+No nível 100, Iara oferece um novo ciclo. **Preparar Reforja** mostra as consequências. **Cancelar** mantém o personagem intacto. Antes de confirmar, é possível guardar uma cópia pelo botão **Exportar personagem** no Atlas.
+
+A confirmação equipa a Espada de Vigília e guarda a armadura. Uma única gravação registra a arma inicial, o nível 1 e a reinicialização dos pontos e das especializações. O jogador conserva a classe, a coleção de equipamentos, o amuleto, as moedas, os materiais, os atalhos, as memórias, os recordes e o final escolhido. A especialização volta a ficar disponível no nível 30 e as asas guardadas voltam a funcionar no 50. A Reforja preserva o mundo explorado. O comando de apagar o progresso continua separado.
+
+O novo ciclo considera apenas conquistas posteriores à última Reforja. Uma expedição final rende dez níveis, cada chefe de campanha rende cinco, cada carroça entregue rende um e repelir a invasão rende mais três. A caçada de inimigos que retornam também dá progresso. O limite permanece em 100. Esses valores são provisórios para avaliar o ritmo da repetição.
+
+| Reforja | Talento solo | Efeito |
+|---|---|---|
+| 1 | Brasa | +5 ATQ |
+| 2 | Passo leve | −0,4 s na recarga da esquiva |
+| 3 | Bálsamo | +20 PV por poção |
+| 4 | Guarda | +2 DEF |
+| 5 | Ressonância | +25% no multiplicador de dano das técnicas |
+
+Somente um talento pode ficar ativo. A troca é gratuita. A sexta, a sétima e a oitava Reforjas liberam as cores Aurora, Lua de gelo e Flor de sal.
+
+### Caravana da Estrada do Bronze
+
+A primeira viagem fica pronta imediatamente. As próximas exigem 30 minutos de jogo solo ativo. O relógio para nos menus, na escolta, com extração pendente ou com a aba oculta. A caravana espera o jogador escolher a partida. Nesta etapa, a escolta usa uma estrada própria junto ao portão de Vigília. A travessia na região atual e o relógio compartilhado da sala permanecem previstos para o cooperativo.
+
+A carga viaja em três carroças com cinco pontos de resistência cada. Nas duas emboscadas, acompanhe as barras verdes e elimine os saqueadores antes do golpe sinalizado. A cada terceira viagem há uma onda extra contra o portão. Voltar antes de concluir permite tentar de novo sem prêmio. Perder toda a carga encerra a viagem e inicia a espera da próxima.
+
+Cada carroça entregue concede 100 moedas e um fragmento. Repelir a invasão com pelo menos uma entrega rende mais 300 moedas. Entregar as três na mesma viagem abre a banca de pigmentos. As cores Cobre vivo, Lagoa e Ametista alteram o círculo sob o herói.
+
+### Expedições finais
+
+Vencer o Arquivista abre os ecos **Trem das Cinzas**, **Prior do Eclipse** e **Arquivista da Maré**. A atividade já pode ser iniciada antes da decisão do epílogo. As variantes reutilizam as arenas e os modelos dos chefes. Cada vitória rende dois fragmentos e 450 moedas. Os tempos de revanche e os contratos da campanha permanecem independentes.
+
+A cada segunda-feira, à meia-noite local, a regra passa para a próxima da lista. A regra de uma luta em andamento permanece até a saída. O cronômetro considera o tempo de simulação em combate e pausa com os diálogos. O Atlas exibe o menor tempo de cada chefe para a regra da semana.
+
+| Regra | Como jogar |
+|---|---|
+| Maré seca | Afaste-se do cristal marcado sob o personagem. Se o chefe estiver no raio, a explosão retira até 420 PV dele. |
+| Ressaca | Volte ao centro quando a borda da arena ficar vermelha. |
+| Reflexo | Evite sua posição marcada e o círculo oposto. |
+
+### Validação
+
+Os testes de regras simulam oito Reforjas consecutivas e verificam os talentos, as cores, os limites de uso, a economia e a importação. Os percursos de navegador cobrem um perfil novo, uma gravação da CP08, cancelamento, nova equipagem, perda da carga, invasão, três regras semanais e recarga. Na amostra local de Chromium com WebGL por software a 844 × 390, foram observadas duas texturas e até 58 chamadas de desenho na escolta e 45 nos ecos. A CP10 ainda precisa medir o desempenho sustentado em hardware físico.
 
 ## Referências técnicas
 

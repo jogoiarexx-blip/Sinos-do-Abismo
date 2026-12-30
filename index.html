@@ -620,6 +620,59 @@
       #endChoices button {margin:0;display:flex;flex-direction:column;align-items:start;padding:10px}
       #endChoices b {font-size:17px}
     }
+    #openSeason {width:100%;justify-content:space-between;border-color:#ad8c59;color:#ffdb90;
+      background:linear-gradient(112deg,#462c29,#18374a 73%);padding:11px 15px}
+    #openSeason span {font-size:12px;color:#aaf8e8}
+    #season {width:min(620px,94vw);padding-top:0;background:linear-gradient(155deg,#1a354b,#0c192c 56%,#060f1c)}
+    #seasonNav,#trials {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+    #seasonNav {margin:9px 0}
+    #seasonNav button {padding:10px 3px;min-width:0}
+    #season button[aria-pressed=true] {background:#214349;border-color:#92f3dc;color:#c5fff1;box-shadow:inset 0 -2px #69d6be}
+    #season :disabled {opacity:.62;cursor:default}
+    #season .seasonArt {display:flex;align-items:center;gap:14px;border:1px solid #9c7755;padding:15px;
+      background:radial-gradient(ellipse at 7% 0,#98442a77,transparent 65%),#241e28}
+    #season .seasonArt svg {width:56px;height:56px;color:#ffd67c}
+    #season #roadArt svg {width:36%;height:auto}
+    #season #tideArt {background:linear-gradient(110deg,#145261,#0e2030);border-color:#478e8e}
+    #season h3 {color:#ffdfa8;font:normal 19px Georgia;margin:16px 0 6px}
+    #season .seasonArt h3 {font-size:23px;margin:3px 0}
+    #season .seasonArt p {margin:0}
+    #trials button,#talents button {display:flex;flex-direction:column;gap:6px;align-items:start;text-align:left;padding:10px}
+    #trials span,#talents span {font:13px/1.35 Arial;color:#d0e5f7}
+    #trials strong {font:17px Georgia}
+    #trials button {background:linear-gradient(145deg,#41281f,#11192a);border-top:2px solid #ffb063}
+    #trials button:nth-child(2) {background:linear-gradient(145deg,#362449,#11192a);border-top-color:#ddabff}
+    #trials button:last-child {background:linear-gradient(145deg,#154e54,#11192a);border-top-color:#95ffe4}
+    #talents {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:5px}
+    #season .primary {width:100%}
+    #verifyForge {border:1px solid #e5ae64;background:#301f23;padding:0 12px 12px}
+    #confirmForge {background:#713e27}
+    #dyes {border-top:1px solid #526678;margin-top:14px}
+    #paintList {display:flex;gap:6px;flex-wrap:wrap}
+    #paintList button {font-size:13px;padding:10px}
+    #paintList i {width:12px;height:12px;transform:rotate(45deg);background:var(--paint);border:1px solid #e7e0c4}
+    #seasonStatus {color:#91f3d2}
+    @media(min-width:680px) and (max-height:540px){
+      #season {width:min(794px,96vw)}
+      #season .actHead {padding:5px 0 4px}
+      #season .actHead h2 {font-size:21px}
+      #seasonNav {margin:4px 0}
+      #seasonNav button {padding:8px 4px}
+      #season p {font-size:13px;line-height:1.34;margin:7px 0}
+      #season .seasonArt {padding:9px 14px}
+      #season .seasonArt p {margin:0}
+      #season .seasonArt h3 {font-size:19px}
+      #season #roadArt svg {height:56px}
+      #trials button {padding:9px}
+      #trials strong {font-size:16px}
+    }
+    @media(max-width:510px){
+      #trials {grid-template-columns:1fr}
+      #season #roadArt svg {width:25%}
+      #seasonNav button {font-size:12px}
+      #season .seasonArt {padding:10px;gap:10px}
+      #season .seasonArt h3 {font-size:20px}
+    }
   </style>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>
@@ -993,10 +1046,56 @@
     <button id="endTown" hidden>Ver Vigília</button>
   </dialog>
 
+  <dialog id="season" aria-labelledby="seasonTitle">
+    <div class="actHead"><div><small id="cycleNote"></small><h2 id="seasonTitle">Legado de Vigília</h2></div>
+      <button id="closeSeason">Voltar</button></div>
+    <div id="seasonNav">
+      <button id="tabEscort">Caravana</button><button id="tabTrial">Expedições</button><button id="tabForge">Reforja</button>
+    </div>
+    <div id="escortPage">
+      <div class="seasonArt" id="roadArt">
+        <svg viewBox="0 0 184 74" aria-hidden="true">
+          <defs><g id="cartSymbol" stroke="#ffc978" stroke-width="2">
+            <path d="M1 45h44v7H1zM45 48l17 5M3 44V24a20 20 0 0 1 40 0v20" fill="#663732"/>
+            <path d="M4 32Q23 24 42 32L42 44H4Z" stroke="none" fill="#bd7040"/>
+            <path d="M12 30V23Q23-7 34 23V30M23 4V29" stroke="#fff2c3" fill="none"/>
+            <circle cx="9" cy="56" r="7" fill="#102237"/><circle cx="37" cy="56" r="7" fill="#102237"/>
+          </g></defs>
+          <path d="M0 66h184" stroke="#9f754d"/><use href="#cartSymbol" x="2" y="2"/>
+          <use href="#cartSymbol" x="63" y="2"/><use href="#cartSymbol" x="124" y="2"/>
+        </svg>
+        <div><small>Estrada do Bronze</small><h3 id="convoyState"></h3><p id="cargoTotal"></p></div>
+      </div>
+      <p id="convoyHint"></p>
+      <button class="primary" id="startConvoy">Escoltar a caravana</button>
+    </div>
+    <div id="trialPage" hidden>
+      <div class="seasonArt" id="tideArt"><svg aria-hidden="true"><use href="#bellIcon"/></svg>
+        <div><small>Regra semanal · Solo</small><h3 id="weekTitle"></h3><p id="weekHint"></p></div></div>
+      <p id="trialHint"></p><div id="trials"></div>
+    </div>
+    <div id="forgePage" hidden>
+      <div class="seasonArt" id="emberArt"><svg aria-hidden="true"><use href="#sigil0"/></svg>
+        <div><small id="cycleLabel"></small><h3 id="cycleProgress"></h3><p id="cycleBenefit"></p></div></div>
+      <p id="cycleHelp"></p>
+      <button id="startForge" class="primary"></button>
+      <div id="verifyForge" hidden>
+        <p>Você voltará ao nível 1 com a Espada de Vigília. A armadura ficará na mochila. Os pontos e as especializações serão zerados. A coleção, os atalhos, as memórias e o final serão mantidos.</p>
+        <p>Para guardar uma cópia desta partida, cancele e use Exportar personagem no Atlas.</p>
+        <button id="cancelForge">Cancelar</button>
+        <button id="confirmForge">Confirmar Reforja</button>
+      </div>
+      <h3>Talentos solo</h3><div id="talents"></div>
+    </div>
+    <div id="dyes"><h3>Banca de pigmentos</h3><p id="paintInfo"></p><div id="paintList"></div></div>
+    <p id="seasonStatus" role="status"></p>
+  </dialog>
+
   <dialog id="atlas" aria-labelledby="atlasTitle">
-    <button id="closeAtlas">Voltar</button><small>Campanha · CP08</small>
+    <button id="closeAtlas">Voltar</button><small>Campanha · CP09</small>
     <h2 id="atlasTitle">Atlas dos seis sinos</h2>
     <p id="atlasProgress"></p><p id="atlasPoints"></p>
+    <button id="openSeason">Legado de Vigília <span></span></button>
     <div id="chronicleBar">
       <button id="openMemories">Memórias</button>
       <button id="lastChoice" hidden>O último toque</button>
@@ -1015,17 +1114,20 @@
   <script src="src/paths.js?v=1"></script>
   <script src="src/salinas.js?v=1"></script>
   <script src="src/finale.js?v=1"></script>
-  <script src="src/campaign.js?v=6"></script>
+  <script src="src/legacy.js?v=1"></script>
+  <script src="src/campaign.js?v=7"></script>
   <script src="src/render-resources.js?v=1"></script>
   <script src="src/vigilia.js?v=2"></script>
   <script src="src/party.js?v=2"></script>
   <script src="src/room.js?v=1"></script>
-  <script src="src/arts.js?v=2"></script>
+  <script src="src/arts.js?v=3"></script>
   <script src="src/orchard.js?v=3"></script>
-  <script src="src/salt-kit.js?v=1"></script>
-  <script src="src/salt-world.js?v=1"></script>
-  <script src="src/chronicle.js?v=1"></script>
+  <script src="src/salt-kit.js?v=2"></script>
+  <script src="src/salt-world.js?v=2"></script>
+  <script src="src/chronicle.js?v=2"></script>
   <script src="src/last-art.js?v=1"></script>
-  <script src="src/last-world.js?v=1"></script>
-  <script src="game.js?v=18"></script>
+  <script src="src/last-world.js?v=2"></script>
+  <script src="src/convoy.js?v=1"></script>
+  <script src="src/seasons.js?v=1"></script>
+  <script src="game.js?v=19"></script>
 </html>

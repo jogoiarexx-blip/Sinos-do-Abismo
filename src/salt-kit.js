@@ -6,7 +6,9 @@ const SaltKit=(()=>{
   const color=i=>hues[i][1+((save.salt.style>>i)&1)];
   const count=()=>Paths.count(save.salt.worn);
   const cooldown=()=>count()>=2?2.7:3;
-  let wave=0,rig,plating;
+  let wave=0,rig,plating,wingLevel=false;
+  function syncLevel(level){wingLevel=level>=50;}
+  const canFly=()=>save.salt.wings&&wingLevel;
   function perfect(){
     if(duo.active||wave>0||count()<4)return;
     wave=6;
@@ -67,7 +69,7 @@ const SaltKit=(()=>{
   function frame(){
     if(plating)plating.visible=!duo.active;
     if(!rig)return;
-    rig.visible=save.salt.wings&&!duo.active;
+    rig.visible=canFly()&&!duo.active;
     if(!rig.visible)return;
     const k=SaltWorld.lift;
     rig.scale.setScalar(.65+.69*k);
@@ -81,7 +83,7 @@ const SaltKit=(()=>{
     if(SaltWorld.lift&&!reduced.matches)c.translate(0,-SaltWorld.lift*1.6);
     for(const s of [-1,1]){
       if(count()>=2)shape(count()>=4?"#62c7b0":"#e39754",s*.3,-1.3,s*.77,-1.56,s*.63,-.8);
-      if(!save.salt.wings)continue;
+      if(!canFly())continue;
       const a=(.95+SaltWorld.lift*1.34)*s;
       shape(color(1),0,-1,a,-2.27,a*.69,-.47);
       for(let j=0;j<4;j++){
@@ -123,7 +125,7 @@ const SaltKit=(()=>{
     $("craftWings").hidden=q.wings;
     $("craftWings").disabled=!here||!Salinas.canCraft(save,level,coins());
     $("craftWings").textContent="Forjar asas · 12 fibras, 8 cristais e 2.000 moedas";
-    $("wingNote").textContent=q.wings?"Asas equipadas. Toque nas peças para mudar a cor. Use E ou Planar nos círculos de bronze.":
+    $("wingNote").textContent=q.wings&&level<50?"Asas guardadas. Volte ao nível 50 para planar.":q.wings?"Asas equipadas. Toque nas peças para mudar a cor. Use E ou Planar nos círculos de bronze.":
       "Nível "+level+"/50 · Cada lanceiro deixa um cristal. A vitória sobre os Gêmeos rende mais dois."+
       (q.wins&&coins()<2000?" Faltam "+(2000-coins())+" moedas. Venda materiais ou repita a luta.":"");
     $("wingColors").hidden=!q.wings;
@@ -163,5 +165,5 @@ const SaltKit=(()=>{
       $("wingColors").append(b);
     });
   }
-  return {init,equip,draw,frame,perfect,tick,cooldown,town};
+  return {init,equip,draw,frame,perfect,tick,cooldown,town,syncLevel,canFly};
 })();

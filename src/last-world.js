@@ -4,8 +4,9 @@ const LastWorld=(()=>{
   const origin=Finale.origin,center=origin+Finale.arenaX,cache=[],zones=[];
   let index=0,active=false,arena=false,map,art,lane,duel,boss,door,lever,crossing;
   let mode,phase,clock,turn,revive,pattern,bridgeTime,fromX,fromZ,toX,toZ;
+  let trial=null,crystal;
   const data=()=>save.finale.stages[index];
-  const name=()=>SinosCampaign.regions[3+index].boss;
+  const name=()=>trial?Legacy.echoes[index]:SinosCampaign.regions[3+index].boss;
   const targets=()=>arena?duel:lane;
   const valid=(x,z)=>Finale.walk(index,x-origin,z,data().bell&&!bridgeTime,arena);
   const point=(u,v)=>{
@@ -51,8 +52,8 @@ const LastWorld=(()=>{
     m.root.rotation.y=index===1?0:-Math.PI/2;
     if(m.bar){m.zone.visible=false;m.bar.scale.x=1.15;}
   }
-  function arrive(i){
-    if(!SaltKit.town()||!Finale.access(save,i))return;
+  function arrive(i,challenge=false){
+    if(!SaltKit.town()||!Finale.access(save,i)||(challenge&&!Legacy.available(save)))return;
     if(save.finale.visited<=i){
       const next=Finale.advance(save,i,"enter");
       return commitProgress({finale:next},()=>arrive(i));
@@ -60,6 +61,8 @@ const LastWorld=(()=>{
     $("atlas").close();
     if(!running)start(false);
     index=i;map=Finale.maps[i];build();
+    trial=challenge?{mod:Legacy.week(),elapsed:0,turns:0,record:false,second:-1}:null;
+    boss.life=map.life+(trial?650+index*170:0);
     active=art.land.visible=art.route.visible=true;
     arena=art.arena.visible=boss.root.visible=false;
     resetMotion();angle=0;bridgeTime=0;
@@ -73,10 +76,17 @@ const LastWorld=(()=>{
     hero.p.copy(point(data().bell?22.67:1.55,data().bell?map.offset:0));
     $("hud").classList.add("orchard");$("group").hidden=$("route").hidden=true;
     $("homeText").textContent="Voltar";$("home").title="Voltar a Vigília";
+    if(trial){
+      hero.hp=100;
+      for(const m of lane)m.root.visible=false;
+      return enterArena();
+    }
     sync();say(data().bell?"Passagem aberta · O sino guardou o caminho.":map.quest);
   }
   function exit(message){
     active=arena=art.land.visible=boss.root.visible=false;
+    if(crystal)crystal.visible=false;
+    trial=null;
     for(const m of lane)m.root.visible=false;
     for(const m of zones)m.visible=false;
     for(const m of mobs)m.root.visible=m.hp>0;
@@ -101,11 +111,18 @@ const LastWorld=(()=>{
     $("hud").classList.add("inArena");
     $("bossName").textContent=name();$("boss").max=boss.life;
     $("boss").setAttribute("aria-label","Vida de "+name());
+    if(trial){
+      ui();signal();say(Legacy.rules[trial.mod][1]);return;
+    }
     ui();signal();say(["Saia dos trilhos antes da arrancada.","Procure o espaço livre entre as asas.","O Arquivista repete os golpes dos outros sinos."][index]);
   }
   function action(){
     if(arena){
       if(mode!=="won")return;
+      if(trial){
+        exit("Expedição concluída · Recorde salvo no Atlas");
+        openAtlas();Seasons.open("trial");return;
+      }
       exit(map.victory);
       if(index===2&&!save.finale.ending)Chronicle.destiny();
       else openAtlas();
@@ -121,6 +138,20 @@ const LastWorld=(()=>{
     }else if(Finale.ready(q,index)&&hero.p.distanceTo(door)<2.68&&Date.now()>=q.until)enterArena();
   }
   function defeat(m){
+    if(trial){
+      if(mode==="won"||!m.finalBoss)return;
+      const ms=Math.max(1,Math.round(trial.elapsed*1000));
+      const patch=Legacy.record(save,index,trial.mod,ms);
+      if(!patch)return;
+      const last=save.legacy.raids[index].best[trial.mod];
+      return commitProgress(patch,()=>{
+        trial.record=!last||ms<last;
+        m.hp=0;m.root.visible=false;mode="won";clear();
+        for(const g of zones)g.visible=false;
+        if(crystal)crystal.visible=false;
+        hammerNotes();ui();signal();say("+2 fragmentos · +450 moedas");
+      });
+    }
     const next=Finale.advance(save,index,m.finalBoss?"boss":"enemy",m.i);
     if(!next)return;
     const patch={finale:next};
@@ -147,6 +178,8 @@ const LastWorld=(()=>{
     ui();
   }
   const warnings={
+    dry:["Cristal explosivo","Afaste-se do cristal"],surge:["Ressaca","Corra para o centro"],
+    reflection:["Reflexo","Fuja dos dois círculos"],
     rush:["Arrancada","Saia dos trilhos"],steam:["Vapor","Afaste-se da caldeira"],
     rails:["Trilho duplo","Vá para o centro"],halo:["Coro vazio","Entre no círculo central"],
     cross:["Asas abertas","Saia da cruz"],wings:["Vitral partido","Saia das diagonais"],
@@ -164,6 +197,13 @@ const LastWorld=(()=>{
       $("boss").value=Math.max(0,boss.hp);
       $("bossLife").textContent=Math.ceil(100*boss.hp/boss.life)+"%";
       $("rune").textContent=won?"+1 fragmento salvo":"";
+      if(trial){
+        $("chapter").textContent=won?(trial.record?"NOVO RECORDE":"EXPEDIÇÃO CONCLUÍDA"):
+          "EXPEDIÇÃO "+["","I","II","III"][phase];
+        if(won)$("goal").textContent=Legacy.echoes[index];
+        trial.second=Math.floor(trial.elapsed);
+        $("rune").textContent=Legacy.rules[trial.mod][0]+" · "+(won?trial.elapsed.toFixed(2).replace(".",","):trial.second)+" s";
+      }
       return;
     }
     $("chapter").textContent=SinosCampaign.regions[index+3].name.toUpperCase();
@@ -174,7 +214,7 @@ const LastWorld=(()=>{
   function signal(){
     const q=data();let label="";
     if(arena){
-      if(mode==="won")label=index===2&&!save.finale.ending?"Decidir destino":"Ver Atlas";
+      if(mode==="won")label=trial?"Ver recordes":index===2&&!save.finale.ending?"Decidir destino":"Ver Atlas";
     }else if(!q.bell&&q.mask===3&&hero.p.distanceTo(lever)<2.6)label=map.ring;
     else if(Finale.ready(q,index)&&hero.p.distanceTo(door)<2.68){
       const minutes=Math.ceil((q.until-Date.now())/60000);
@@ -212,10 +252,15 @@ const LastWorld=(()=>{
   function wind(){
     mode="wind";clock=1.5;
     const list=moves[index][phase-1];
-    pattern=list[turn++%list.length];
+    // A alternância não reinicia na transição de fase. Uma forma por aviso evita áreas sem saída.
+    pattern=trial&&++trial.turns%2===0?["dry","surge","reflection"][trial.mod]:list[turn++%list.length];
     const p=hero.p,b=boss.p;
     boss.arm.rotation.x=-.39;
-    if(pattern==="rush"){
+    if(pattern==="dry"){
+      floorZone(2,p.x,p.z,3);
+      if(!crystal)crystal=part(scene,"#92f2ee",0,0,0,.44,1.13,.44,gem);
+      crystal.position.set(p.x,1.14,p.z);crystal.visible=true;
+    }else if(pattern==="rush"){
       const a=Math.atan2(p.x-b.x,p.z-b.z),x=Math.sin(a),z=Math.cos(a);
       const dot=(b.x-center)*x+b.z*z;
       const distance=Math.max(.1,Math.sqrt(Math.max(0,7.46**2-(b.x-center)**2-b.z*b.z+dot*dot))-dot);
@@ -224,9 +269,9 @@ const LastWorld=(()=>{
       floorZone(0,(fromX+toX)*.5,(fromZ+toZ)*.5,2.96,distance+2.4,a);
     }else if(pattern==="steam"||pattern==="anchor")floorZone(2,b.x,b.z,3.37);
     else if(pattern==="roots")floorZone(2,p.x,p.z,2.41);
-    else if(pattern==="twins"){
+    else if(pattern==="twins"||pattern==="reflection"){
       floorZone(2,p.x,p.z,2.54);floorZone(3,2*center-p.x,-p.z,2.54);
-    }else if(pattern==="halo"||pattern==="silence")floorZone(4,center,0,1);
+    }else if(pattern==="halo"||pattern==="silence"||pattern==="surge")floorZone(4,center,0,1);
     else if(pattern==="rails"){
       floorZone(0,center,-4.85,16,6.3);floorZone(1,center,4.85,16,6.3);
     }else{
@@ -240,6 +285,10 @@ const LastWorld=(()=>{
   }
   function bossTick(dt,t){
     if(mode==="won")return;
+    if(trial){
+      trial.elapsed=Math.min(86400,trial.elapsed+dt);
+      if(Math.floor(trial.elapsed)!==trial.second)hud();
+    }
     const p=hero.p,b=boss.p;
     const stage=boss.hp>boss.life*.66?1:boss.hp>boss.life*.33?2:3;
     if(phase!==stage){phase=stage;turn=0;hud();}
@@ -258,6 +307,15 @@ const LastWorld=(()=>{
       zones[0].material.opacity=reduced.matches?.55:.55+.086*Math.sin(t*9);
       if(clock<=0){
         const hit=zones.some(intersects);
+        if(pattern==="dry"){
+          crystal.visible=false;
+          Arts.effect(crystal.position.x,crystal.position.z,3);
+          if(Math.hypot(b.x-crystal.position.x,b.z-crystal.position.z)<=3){
+            const n=Math.min(420,boss.hp);
+            boss.hp-=n;showDamage(boss,n);
+            if(!boss.hp){defeat(boss);return;}
+          }
+        }
         for(const g of zones)g.visible=false;
         if(pattern==="rush"){mode="charge";clock=.44;hud();}
         else rest();
@@ -315,6 +373,7 @@ const LastWorld=(()=>{
       disc(center,0,8,tile,gold,.2);disc(center,0,7.93,shade+"c7");
       for(const r of [2.9,5.68,5.93,7.77])disc(center,0,r,null,r>7?tint:gold,.075);
       for(let i=0;i<16;i++)jewel(center+8*Math.cos(i*Math.PI/8),8*Math.sin(i*Math.PI/8),tint);
+      if(crystal?.visible)jewel(crystal.position.x,crystal.position.z,"#96ffff");
       zones.forEach((g,i)=>{
         if(!g.visible)return;
         const {x,z}=g.position,red="#ff452baa";

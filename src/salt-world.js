@@ -156,7 +156,7 @@ const SaltWorld=(()=>{
       lights[i].position.y=g.visible?.1:2.93;lights[i].scale.y=g.visible?.12:.75;
       lights[i].material=resources.material(g.visible?sunlight:ice);
     });
-    markers.visible=save.salt.wings;
+    markers.visible=SaltKit.canFly();
     ui();signal();
   }
   function arrive(){
@@ -177,7 +177,7 @@ const SaltWorld=(()=>{
     hero.p.set(origin+1.55,0,0);
     $("hud").classList.add("orchard");$("group").hidden=$("route").hidden=true;
     $("homeText").textContent="Voltar";$("home").title="Voltar a Vigília";
-    sync();say(save.salt.wings?"Círculos de bronze · Use E para planar":"Encontre o reflexo de Iara nas Salinas.");
+    sync();say(SaltKit.canFly()?"Círculos de bronze · Use E para planar":"Encontre o reflexo de Iara nas Salinas.");
   }
   function exit(message){
     active=arena=land.visible=false;flight=null;lift=0;
@@ -238,7 +238,7 @@ const SaltWorld=(()=>{
     const q=save.salt,i=Paths.count(q.prisms);
     if(i<2&&Paths.count(q.mask)===(i+1)*2&&near(...prisms[i]))return "prism";
     if(Salinas.ready(q)&&near(46,0,2.6))return Date.now()<q.until?"wait":"twins";
-    return Salinas.launch(hero.p.x-origin,hero.p.z,q)?"fly":null;
+    return SaltKit.canFly()&&Salinas.launch(hero.p.x-origin,hero.p.z,q)?"fly":null;
   }
   function action(){
     const kind=interaction();
